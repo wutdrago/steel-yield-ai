@@ -1,6 +1,6 @@
 # steel-yield-ai
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://steel-yield-ai.streamlit.app/)
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://steel-yield-ai.streamlit.app/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25216180.svg)](https://doi.org/10.5281/zenodo.25216180)
 
 **A leakage-controlled multimodal benchmark for predicting the yield strength (MPa) of 9 % Cr martensitic steels from SEM micrographs + chemical composition + test temperature.**
 
