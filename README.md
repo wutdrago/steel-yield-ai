@@ -1,5 +1,7 @@
 # steel-yield-ai
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://steel-yield-ai.streamlit.app/)
+
 **A leakage-controlled multimodal benchmark for predicting the yield strength (MPa) of 9 % Cr martensitic steels from SEM micrographs + chemical composition + test temperature.**
 
 On alloys it has never seen, a tabular XGBoost model reaches **31.6 MPa MAE (R² = 0.917)** across the 19 clean low-magnification heats (leave-one-heat-out). Classical grain-size and texture metrics and frozen NASA MicroNet CNN embeddings were tested against shuffled-embedding, contrast-only and no-chemistry controls. Neither adds independent signal over chemistry: at 0.41 µm/px the micrographs mostly encode alloy family (already known from composition) and imaging contrast. Every apparent "image gain" traced back to one of the leaks documented below.
@@ -131,10 +133,12 @@ The CLI flags any input outside the training range (trees extrapolate flat), ign
 
 ## Web app
 
-A local Streamlit UI wraps the same functions as the CLI (`src/predict.py`), so the numbers match:
+**Live demo:** <https://steel-yield-ai.streamlit.app/>. Micrographs you upload there are analysed in server memory and a temporary folder that is deleted as soon as the analysis finishes. Only the result is kept, in your browser session's memory, and it is dropped when you remove the image or close the page.
+
+The same Streamlit UI runs locally and wraps the same functions as the CLI (`src/predict.py`), so the numbers match:
 
 ```bash
-pip install xgboost pandas numpy streamlit altair opencv-python scikit-image
+pip install xgboost pandas numpy streamlit altair opencv-python-headless scikit-image
 python -m streamlit run app.py          # Windows: .venv\Scripts\python.exe -m streamlit run app.py
 ```
 
@@ -208,6 +212,10 @@ sync_to_wsl.sh, pull_from_wsl.sh    Windows <-> WSL helpers
 - **Companion study:** Pei, Z. et al. *Machine-Learning Microstructure for Inverse Material Design.* Advanced Science 8, 2101207 (2021). doi:[10.1002/advs.202101207](https://doi.org/10.1002/advs.202101207) · [PMC8655171](https://pmc.ncbi.nlm.nih.gov/articles/PMC8655171/)
 - **Pretrained backbone:** NASA [`pretrained-microscopy-models`](https://github.com/nasa/pretrained-microscopy-models) (MicroNet). Stuckner, J., Harder, B., Smith, T. M. *Microstructure segmentation with deep learning encoders pre-trained on a large microscopy dataset.* npj Computational Materials (2022).
 - XGBoost, scikit-image, OpenCV, PyTorch / torchvision, scikit-learn, SciPy.
+
+## AI assistance
+
+The experimental design, the domain and leakage audits, and the verification of all results were directed by the author. AI coding assistants (Claude Code and Codex) assisted with implementation, refactoring, and documentation drafting.
 
 ## License
 
