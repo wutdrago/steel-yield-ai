@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this software, benchmark, or audit findings, please cite it as below."
+type: software
+title: "steel-yield-ai: 9% Cr Steel Yield-Strength Predictor and Multimodal Microscopy Benchmark"
+abstract: >-
+  Leakage-controlled machine-learning benchmark, CLI predictor, and interactive Streamlit
+  web application for predicting 9% Cr steel yield strength on the DOE NETL
+  dataset (837 SEM micrographs, 32 heats, 250 tensile tests). Audits
+  magnification scale splits, missingness-as-family flags, heat-fingerprint
+  overfitting, and SEM brightness/contrast leakage in frozen deep vision
+  embeddings.
+authors:
+  - name: "wutdrago"
+  # To publish under your real name instead, replace the line above with:
+  # - family-names: "YourLastName"
+  #   given-names: "YourFirstName"
+  #   orcid: "https://orcid.org/0000-0000-0000-0000"
+version: "1.0.0"
+date-released: "2026-12-14"
+license: MIT
+repository-code: "https://github.com/wutdrago/steel-yield-ai"
+url: "https://steel-yield-ai.streamlit.app/"
+keywords:
+  - materials-informatics
+  - metallurgy
+  - 9cr-steel
+  - yield-strength
+  - xgboost
+  - microscopy
+  - sem
+  - data-leakage
+  - benchmark
+  - streamlit
