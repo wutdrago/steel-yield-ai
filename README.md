@@ -90,7 +90,7 @@ The high-magnification (HR) audit is in [`reports/figures/audit_10um_high_mag.jp
 The trained tabular models ship with the repository (`models/xgb_*_tabular.json` + `*_card.json`, ~1 MB). Prediction needs only XGBoost, pandas and NumPy:
 
 ```bash
-git clone <this-repo> && cd steel-yield-ai
+git clone https://github.com/wutdrago/steel-yield-ai.git && cd steel-yield-ai
 python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install xgboost pandas numpy
 
