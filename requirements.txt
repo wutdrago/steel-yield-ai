@@ -1,0 +1,16 @@
+opencv-python-headless
+scikit-image>=0.26
+pandas
+numpy
+xgboost
+scikit-learn
+shap
+timm
+torch
+torchvision
+six
+matplotlib
+scipy
+# web UI (app.py); runs on Windows - pyarrow imports fine under Smart App Control
+streamlit>=1.50
+altair

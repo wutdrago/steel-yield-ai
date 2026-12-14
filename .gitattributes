@@ -1,0 +1,4 @@
+# keep LF in the working copy on every OS: the .sh scripts run in WSL/bash and break with CRLF
+* text=auto eol=lf
+*.png binary
+*.jpg binary

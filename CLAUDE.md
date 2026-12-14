@@ -1,0 +1,150 @@
+# steel-yield-ai
+
+## Project Goal
+Build a multimodal AI that predicts **steel yield strength (MPa)** from:
+- **Microstructure images** (grain size, phases), combined with
+- **Tabular data** (chemical composition, heat treatment, test temperature).
+
+## Layout
+```
+data/raw_images/        # original micrographs (untouched)
+data/clean_images/      # scale-bar/text cropped, calibrated images
+src/01_preprocess.py    # crop overlays, calibrate microns_per_px, write clean_images
+src/02_extract_grains.py# Stage 1: grain metrics per image -> table
+src/03_train_xgb.py     # Stage 2: XGBoost on grain metrics + tabular (Approach A)
+src/04_train_fusion.py  # Approach B, stage B1: frozen MicroNet embeddings + controls (B2 skipped, see below)
+src/05_make_report.py   # Phase 5: master comparison CSV/MD/PNG -> reports/ (runs on Windows)
+src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
+app.py                  # Streamlit web UI (Windows .venv): imports src/predict.py, no ML logic of its own
+models/                 # saved model artifacts (gitignored; xgb_*_card.json = model cards for predict.py)
+reports/                # tracked, GitHub-ready results (master_comparison.*)
+data/metadata.csv       # written by 01: one row per image (alloy, heat_id, microns_per_px, scale_cohort, clean_path, status, ...)
+data/grain_masks/       # Zenodo Grain.zip: train/val/test images + masks (segmentation training data)
+data/grain_features.csv       # written by 02 (in WSL): 8 features per image + status/overlay_path
+data/heat_grain_features.csv  # written by 02: per heat, <feature>_{mean,std,p90} + n_images/n_ok
+data/overlays/, data/audit_<scale_cohort>.png  # 02 QA: per-image overlays, one raw|overlay pair per heat
+```
+
+## Environments & workflow
+- **Edit here (Windows):** `C:\dev\steel-yield-ai` is the source of truth for `src/`, `CLAUDE.md`, `requirements.txt`, and everything under `data/` (raw downloads, tensile CSV, and the `01_preprocess.py` outputs `clean_images/` + `metadata.csv`). Run `01_preprocess.py` here (`.venv\Scripts\python src\01_preprocess.py`; CPU-only, needs only OpenCV/pandas).
+- **Run GPU work in WSL2 (Ubuntu-24.04, user `root`):** `/root/steel-yield-ai` on the native ext4 filesystem (avoids slow 9P I/O on `/mnt/c`). Python 3.12 `.venv` with `torch 2.15.0+cu132` — **CUDA works on the RTX 5070 only here**. `import shap` also works here.
+  - Push code + data one way, Windows -> WSL: `wsl -d Ubuntu-24.04 -- bash /mnt/c/dev/steel-yield-ai/sync_to_wsl.sh` (mirrors `clean_images/` with `--delete`).
+  - `models/` and training outputs are produced in WSL; never edit `src/` or `data/` inputs inside WSL (the next sync overwrites them).
+  - **`02_extract_grains.py` and later run in WSL** (Smart App Control on Windows blocks `skimage.graph`'s compiled module). Pull their outputs back for review: `wsl -d Ubuntu-24.04 -- bash /mnt/c/dev/steel-yield-ai/pull_from_wsl.sh` (feature CSVs, `audit_*.png`, `overlays/`). The push only sends input CSVs (`tensile*.csv`, `metadata.csv`, `scale_bar_overrides.csv`), so it never overwrites WSL-made outputs.
+  - When calling `wsl.exe` from Git Bash, set `MSYS_NO_PATHCONV=1` and put multi-line commands in a script file: wsl re-parses arguments, which mangles nested quotes.
+- **Windows `.venv`** (Python 3.13, CPU torch) exists but Smart App Control blocks CUDA torch and scikit-learn's `_loss` DLL (so `sklearn.linear_model` / `shap` fail). Don't rely on it for training.
+- NASA `pretrained-microscopy-models` pins `segmentation-models-pytorch==0.2.1`, which forces **`timm==0.4.12`** (no ConvNeXt). `six` is required by its `pretrainedmodels` dependency. `opencv-python-headless` is deliberately uninstalled (conflicts with `opencv-python`; albumentations' pip-check warning about it is expected).
+
+## Architecture Roadmap
+
+### Approach A — Baseline (build first)
+Two-stage hybrid:
+1. **Stage 1 – Grain metrics** from micrographs using OpenCV / `scikit-image` (or segmentation models):
+   - mean equivalent grain diameter `d` (microns)
+   - Hall-Petch feature `d^(-1/2)`
+   - grain size std and 90th percentile
+   - grain aspect ratio
+   - **Implemented in `02_extract_grains.py` (cohort-specific, shared 8-feature schema):**
+     - `10um_high_mag` (HR): grains = uniform-gray BSE orientation-contrast patches; watershed (h-minima) + greedy RAG merge on mean gray; `mean_linear_intercept_um` on the grain-boundary map.
+     - `100um_low_mag` (CPJ/P92/TAF): laths are ~1 px, so `d_*` describe **orientation domains (packets / prior-austenite grains)** from the structure-tensor orientation field (merge < 20°); `mean_linear_intercept_um` is measured on the **dark lath-boundary ridge network** (Sato), i.e. a finer scale than `d_um`.
+     - Shared: `orientation_coherence` (structure tensor, 2.5 µm window), `precipitate_area_frac` (compact blobs, |residual| > 4 MAD). `d_*` and `aspect_ratio` (median) use interior regions only. All scales in µm via each image's `microns_per_px`.
+     - Features therefore mean different physical things per cohort — another reason to report the `100um_low_mag` cohort separately.
+   - **Known 02 limitations (audit 2026-12-14):** `precipitate_area_frac` misses most inclusions/stringers in `100um_low_mag` (25% of images = 0) — don't trust it there. Large HR pores (HR59/60/61/67) are not masked and get counted as grains. HR54's light matrix under-segments; HR60/HR61 fragment in scratched areas. `d_um` heat medians span only 1.2× (HR) / 1.4× (low-mag), so check whether the grain features add anything over the tabular baseline. Features correlate |ρ| 0.2–0.4 with raw image contrast.
+2. **Stage 2 – Regression:** merge grain metrics with tabular features and train an **XGBoost Regressor**.
+   - **Aggregate grain features per heat first** (mean, std, p90 across all micrographs of a heat), *then* join to the tensile rows. Heats with more photos (e.g. HR61: 50) must not outweigh heats with fewer (25).
+   - **Always run a tabular-only baseline** (composition + test temperature, no grain features) side by side with the same folds, so the value of micrograph features is measured on MAE/RMSE/R².
+   - Evaluate with **MAE (MPa)**, **RMSE (MPa)**, **R²**, and explain with **SHAP**.
+   - **SHAP implementation:** use XGBoost's native TreeSHAP — `model.get_booster().predict(xgb.DMatrix(X), pred_contribs=True)` — **not** `import shap`. Output shape is `(n_samples, n_features + 1)`; the **last column is the bias** and each row sums to the raw prediction. Reason: keeps the code runnable on Windows, where Smart App Control blocks scikit-learn's `_loss` DLL that `import shap` pulls in.
+
+### Approach B — Upgrade
+End-to-end multimodal PyTorch model:
+- Image branch: pretrained microscopy CNN backbone (**NASA MicroNet** or `timm` ResNet34 / ConvNeXt).
+- Tabular branch: **2-layer MLP**.
+- Fuse by concatenation, regress yield strength, train with **Huber Loss**.
+
+## Strict Data & Physics Rules (non-negotiable)
+1. **Calibrate pixels:** always convert pixel measurements with `microns_per_px` so all grain sizes are in real microns. `microns_per_px` is **measured per image** = (bar label µm, read from the footer) / (bar length px). Never a global constant: labels differ 10× between cohorts ("10µm" vs "100µm" at the same ~243 px), HR60 is 0.0549 vs 0.0412 µm/px for other HR, and bar lengths vary ±0.5% between sessions. An unreadable label must fail (`unknown_scale_label`), never default.
+2. **Remove overlays:** always crop out microscope scale bars and text overlays before training. Downstream code reads only `data/clean_images/` via `data/metadata.csv`.
+3. **No data leakage:** split train/test with `GroupKFold` grouped by `batch_id` = **`heat_id`** from `metadata.csv`, which equals the tensile CSV `Alloy` (e.g. `HR61-T1` — folders `HR61-B` and `HR61-B2` are the same heat; `CPJ-7`; `P92STD`). Join images to tensile rows on `heat_id == Alloy`. Use **Leave-One-Heat-Out** (`n_splits = n_heats`). Never use random image-level splits.
+4. **Microstructure-safe augmentations only:** 90° rotations, horizontal/vertical flips, random crops. **No uncalibrated zooming/rescaling** (it changes apparent grain size).
+
+## Dataset facts (DOE NETL, current download)
+- Tensile CSV: `data/tensile-properties-from-jeffs-ml-sheet-20220208.csv` — 400 rows (row 362 blank), keyed by `Alloy` + `Temperature, [C]`. HR heats appear as `Alloy = HRxx-T1` with empty `Alloy ID`. 33 rows are replicate tests (same alloy + temperature).
+- Images: 837 BMPs in 33 folders under `data/raw_images/` (HR from the first download; `cpj_alloys.zip`, `p92_alloys.zip` — the latter's `P92 OTHER/` wrapper was flattened on extraction). All are SEM backscatter, 592×630, gray stored as 3 channels, with a white title strip ("Electron Image N") and a white footer holding the scale bar. Micrograph body = rows 21–571 for every image; the bar is searched only in footer rows ≥572 (searching higher picks up dark particles).
+- Folder → `Alloy` (= `heat_id`): dash/space-insensitive exact match (`CPJ7J` → `CPJ-7J`), the HR rule (`HRxx-<suffix>` → `HRxx-T1`), or `FOLDER_ALIASES` in `01_preprocess.py` (`P92` → `P92STD`). One folder's images pair with **every** test-temperature row of that heat.
+- Matched: **32 heats, 250 labelled rows, 837 images**. 21 CSV alloys (149 rows) have no images (CPJ-7B…7N, CPJ-10A, JMP-*, HR62/63/64).
+- **Two magnification cohorts** (`scale_cohort` column in `metadata.csv`):
+  - `10um_high_mag`: HR only — 10 heats, 29 rows, 311 images, 0.041 µm/px (HR60: 0.055), field of view ~26×23 µm.
+  - `100um_low_mag`: CPJ + P92 + TAF — 22 heats, 221 rows, 526 images, ~0.41 µm/px, field of view ~259×227 µm.
+- **New alloy folders must work automatically:** 01/02 scan `data/raw_images/` dynamically and detect each image's body/footer/scale bar/label; the only per-name knowledge allowed is `FOLDER_ALIASES` and the HR rule in `01_preprocess.py`.
+
+## 03 baseline facts (Approach A, 2026-12-14)
+- Composition cells like `<0.010` (below detection limit; HR heats and JMP-05..08) are parsed as **half the detection limit**; blanks stay NaN (XGBoost missing handling). UTS / elongation / reduction of area are never inputs (same tensile test as the target).
+- Micro features in 03 = the 8 **heat medians** (`<feature>_median` in `heat_grain_features.csv`). XGBoost params are fixed a priori (no tuning without nested CV); 5 seeds averaged; out-of-fold TreeSHAP.
+- **Family proxy via missingness:** B, N, O are blank for 100% of HR rows, so in `all_32` they act as an "is HR" flag (B was #2 by |SHAP|). Treat `all_32` importance of B/N/O as family identity, not chemistry.
+- **Suspect labels CPJ-4/5/6 — audited 2026-12-14, KEPT (unverifiable, not proven wrong):**
+  - Evidence of mixed conditions: they are the only alloys in the CSV whose 100–550 °C UTS exceeds RT UTS (+53–82%; YS +44–65%). CPJ-4's two RT replicates differ by 71% in UTS (median replicate spread 0.5%). The 1389-MPa RT row matches the hot rows, the 813-MPa row doesn't.
+  - No objective error: YS < UTS in every row; the 550→600 °C cliff also occurs in HR61/CPJ-2. The NETL Data in Brief (PMC9679698) only says "hot-rolled, normalized and tempered plate", tested in house. It has no per-alloy heat treatment, no unit-conversion notes and no errata, and is silent on multiple conditions per alloy.
+  - Rule: they stay in the main benchmark; `03` reports a with/without sensitivity check (`SENSITIVITY_HEATS`, `models/sensitivity_cpj456.csv`). Do not drop them unless a source (e.g. Pei et al. 2021, Adv. Sci., doi 10.1002/advs.202101207, or NETL EDX metadata) confirms a different condition.
+  - **Finding:** retrained without them, tabular-only and tabular+micro tie (low_mag MAE 31.6 vs 31.7; all_32 35.7 vs 35.2). The main-run micro "gain" (70.8→62.6) comes from these heats, not from microstructure generalising.
+- CPJ-1 is checked and looks valid (monotonic decrease, normal YS/UTS 0.75–0.91); its large error is a genuine model miss.
+- Results: `models/report.md` (metrics, worst heats, SHAP), `models/*.png`, `models/xgb_<setting>_<model>.json`.
+
+## 04 B1 facts (frozen MicroNet, 2026-12-14)
+- Weights: `resnet50_pretrained_microscopynet_v1.1.pth.tar` (NASA S3 URL from `pmm.util.get_pretrained_microscopynet_url('resnet50','micronet')`), cached in WSL `~/.cache/torch/hub/checkpoints/`. It is a plain torchvision ResNet50 state dict.
+- Input convention (NASA classification notebook + `pmm.segmentation_training`): RGB in [0,1], then **ImageNet** mean/std. `pmm.util.get_special_preprocessing_fn`'s values are unused by NASA's own examples.
+- `04_train_fusion.py --stage b1` imports 03 (loader, columns, params, seeds) and asserts its tabular rows reproduce 03 exactly. Embeddings are cached in `data/embeddings_micronet.npz`. Runtime is ~23 min, mostly the 20× shuffle controls (GIL-bound threads).
+- **Result: FAIL.** MicroNet PCs add nothing:
+  - all22: MAE 69.4 vs 70.8 tabular, Wilcoxon p 0.18; shuffled-embedding permutation p 0.19.
+  - clean19: 31.64 vs 31.64, p 0.54; permutation p 0.33.
+- `--photometric histmatch` (NLM h=10 on raw, then `match_histograms` to reference `P92/10`) **made the contrast leak worse**: max |ρ| vs raw std went 0.64 → 0.91 (heat level) and 0.58 → 0.89 (image level). Likely cause (unverified): a fixed-h denoise applied *before* normalization smooths low-contrast images relatively more, which leaves a sharpness fingerprint. B1 still FAILs (clean19 33.4 vs 31.6 tabular).
+- **No-Chemistry diagnostic** (temperature ± MicroNet): images don't beat temperature-only (all22 histmatch 94.7 vs 95.2, p 0.77; stretch 84.2 vs 95.2 MAE but RMSE worse, p 0.11). Shuffled embeddings are far *worse* than temperature-only (~120). So "beats shuffles" alone is a weak bar there: random heat-level features let the trees overfit.
+- Runtime: the whole leave-one-heat-out grid (90 jobs) runs in a spawn process pool, ~1 min. The `--photometric` modes have separate caches/outputs (`b1_<mode>_*`).
+- `--photometric reordered` (stretch → NLM with h = 0.8 × the image's own Immerkær noise σ → histogram match to `P92/10`, processed identically):
+  - Contrast leak mostly closed: image-level max |ρ| 0.28 (raw std) / 0.19 (raw mean), heat-level 0.48 / 0.28.
+  - B1 still **FAILs**: all22 68.4 vs 70.8 (Wilcoxon p 0.017, but shuffle permutation p 0.095); clean19 32.0 vs 31.6 (p 0.68).
+  - No-Chemistry: 101.8 vs 95.2 temperature-only (worse).
+- **DECISION (2026-12-14): B2 (end-to-end fine-tuned CNN) is skipped.** Rationale:
+  - B1 failed the pre-registered criteria under all three photometric normalizations, including the one that closes the image-level contrast leak.
+  - The classical grain features (03) also tie tabular on the clean cohort (31.7 vs 31.6).
+  - With 22 heats (= 22 image labels), a fine-tuned CNN has more capacity to learn imaging-session fingerprints, not less.
+  - Revisit only with more heats or higher-magnification images of the low-mag alloys.
+
+## Literature check of CPJ-4/5/6 (2026-12-14)
+- Pei et al., Adv. Sci. 2021, 8, 2101207 (PMC8655171, read via Europe PMC; OSTI accepted manuscript 1847250) gives no per-alloy heat treatment. It defers "detailed processing procedures" to its Supporting Information and to Jablonski & Hawk 2017.
+  - It mentions CPJ4 only as the starting alloy of an inverse-design example; CPJ5/CPJ6 are not mentioned.
+  - It also notes the raw SEM images "have low contrast with biased brightness" (their Fig. S1), consistent with our contrast confound.
+- The Supporting Information (ADVS-8-2101207-s001.pdf) could not be fetched (Wiley 403, PMC captcha, Europe PMC timeout). **CPJ-4/5/6 remain unverifiable → kept, with the sensitivity check.** Next source to check by hand: that SI (Fig. S2 = mechanical data) or Jablonski & Hawk 2017.
+
+## Phase 5 artifacts
+- `src/predict.py`: tabular XGBoost CLI (default `all_32`, option `low_mag`).
+  - Reads the `models/xgb_<setting>_tabular_card.json` written by 03 (feature order, training ranges, leave-one-heat-out metrics).
+  - Flags out-of-range inputs, and flags in-sample alloys.
+  - `--image` adds calibrated 02 QC stats that reproduce `grain_features.csv` exactly. It worked on Windows in the 2026-12-14 test despite the earlier skimage.graph block.
+- `app.py` (Streamlit 1.68, Windows `.venv`; pyarrow imports fine under Smart App Control): `.venv\Scripts\python.exe -m streamlit run app.py` → http://localhost:8501.
+  - All model logic is in `src/predict.py` (`design_matrix`, `range_status`/`check_inputs`, `predict`, `contributions`, `analyze_micrograph`). The CLI and the app share it, and CLI output stayed byte-identical through the refactor.
+  - `range_status`: 'out' outside [lo, hi]; 'edge' within 5 % of the span from a bound (`EDGE_MARGIN`), except no lower edge for temperature (RT 24–25 °C sits on the 23.9 °C bound but is densely tested); constant features (lo == hi) never 'edge'. Only 'out' produces CLI notes.
+  - Composition fields are `text_input`, not `number_input`: a cleared `number_input` falls back to 0.0, which would turn "missing" B/N/O (the HR-family flag) into 0 wt%. Text also accepts `<0.01` via `wt_pct`.
+  - Smoke test: `streamlit.testing.v1.AppTest` (model switch, presets, out-of-range, blanks); `.claude/launch.json` holds the preview config.
+- `src/05_make_report.py` (Windows): `reports/master_comparison.{csv,md}` and `reports/figures/*` (each < 1 MB, asserted) from the saved 03/04 outputs.
+
+## Git / GitHub (Phase 6, 2026-12-14)
+- Local repo on `main` with MIT `LICENSE` and a portfolio `README.md`. Not pushed yet; pushing is the user's call.
+- Tracked: `src/`, `examples/`, `reports/`, the derived `data/*.csv` tables, and **only** the two tabular models + cards in `models/` (whitelisted in `.gitignore`). The NETL source data (`data/tensile*.csv`, `raw_images/`) is deliberately not redistributed.
+- `.gitattributes` forces LF (`* text=auto eol=lf`): the `.sh` helpers run in WSL bash and break with CRLF under the global `core.autocrlf`.
+- After re-running 05 or 01 on Windows, `git status` may show the regenerated files. Git normalizes their line endings, so only real changes appear as diffs.
+- **Contrast leaks through the 1–99% stretch:** heat-level PC2 vs raw image std ρ = 0.64 (p 0.001); image-level |ρ| up to 0.58. Stretching rescales the histogram but keeps the acquisition fingerprint (noise amplified in low-contrast images, histogram shape). B2 needs stronger photometric invariance (e.g. histogram matching/CLAHE plus noise jitter), or it will learn imaging sessions.
+
+## Magnification-confound strategy (non-negotiable)
+Magnification is perfectly confounded with alloy family (every HR image is ~10× higher magnification than every CPJ/P92/TAF image), so a model can learn "zoom level → strength" instead of microstructure.
+1. **Do NOT resample images ~10× across cohorts** to equalize µm/px — downsampling HR destroys its resolution and upsampling CPJ invents detail. (Small within-cohort corrections are fine, e.g. HR60's 0.055 → 0.041 µm/px.)
+2. **Never pass `microns_per_px`** (or `scale_cohort`, `fov_*`, `bar_px`, `label_px`, `scale_bar_um`) **as a model feature** — they leak alloy family. Use them only to convert pixel measurements into µm.
+3. **`03_train_xgb.py` (Approach A):** report Leave-One-Heat-Out CV metrics (MAE, RMSE, R²) for BOTH (a) all 32 heats and (b) the 22-heat `100um_low_mag` cohort (CPJ + P92 + TAF, 221 rows) separately, each with and without grain features (tabular-only baseline).
+4. **`04_train_fusion.py` (Approach B CNN):** train primarily on the uniform-scale `100um_low_mag` cohort so the CNN learns microstructure, not zoom level. Treat HR as a separate experiment.
+
+## Target Open-Source Datasets & Resources
+- **Paired images + yield strength (primary):** U.S. DOE NETL 9% Cr Steel Dataset
+  - https://edx.netl.doe.gov/dataset/machine-learning-microstructures-9crsteel-data-in-brief
+  - Data guide: https://pmc.ncbi.nlm.nih.gov/articles/PMC9679698/
+- **Grain segmentation masks:** Zenodo Microscopy Bundle (`Grain.zip`) — https://zenodo.org/records/24402746
+- **Pretrained microscopy backbone:** NASA MicroNet — https://github.com/nasa/pretrained-microscopy-models

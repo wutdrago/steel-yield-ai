@@ -1,0 +1,210 @@
+{
+ "model_file": "xgb_all_32_tabular.json",
+ "setting": "all_32",
+ "model": "tabular",
+ "target": "Yield Stress, [MPa]",
+ "features": [
+  "Temperature, [C]",
+  "Fe",
+  "C",
+  "Cr",
+  "Mn",
+  "Si",
+  "Ni",
+  "Co",
+  "Mo",
+  "W",
+  "Nb",
+  "Al",
+  "P",
+  "Cu",
+  "Ti",
+  "Ta",
+  "Hf",
+  "V",
+  "B",
+  "N",
+  "O",
+  "S"
+ ],
+ "feature_ranges": {
+  "Temperature, [C]": [
+   23.9,
+   650.0
+  ],
+  "Fe": [
+   78.57,
+   87.2481
+  ],
+  "C": [
+   0.08,
+   0.199
+  ],
+  "Cr": [
+   8.7,
+   11.8
+  ],
+  "Mn": [
+   0.005,
+   0.98
+  ],
+  "Si": [
+   0.01,
+   0.42
+  ],
+  "Ni": [
+   0.06,
+   1.19
+  ],
+  "Co": [
+   0.01,
+   8.23
+  ],
+  "Mo": [
+   0.005,
+   1.53
+  ],
+  "W": [
+   0.005,
+   1.85
+  ],
+  "Nb": [
+   0.005,
+   0.1467
+  ],
+  "Al": [
+   0.005,
+   0.031
+  ],
+  "P": [
+   0.001,
+   0.003
+  ],
+  "Cu": [
+   0.002,
+   3.06
+  ],
+  "Ti": [
+   0.001,
+   0.59
+  ],
+  "Ta": [
+   0.001,
+   0.361
+  ],
+  "Hf": [
+   0.16,
+   0.16
+  ],
+  "V": [
+   0.005,
+   0.237
+  ],
+  "B": [
+   0.0007,
+   0.02
+  ],
+  "N": [
+   0.0046,
+   0.0761
+  ],
+  "O": [
+   0.0021,
+   0.072
+  ],
+  "S": [
+   0.0036,
+   0.0075
+  ]
+ },
+ "feature_missing_in_training": {
+  "Temperature, [C]": 0.0,
+  "Fe": 0.0,
+  "C": 0.012,
+  "Cr": 0.0,
+  "Mn": 0.0,
+  "Si": 0.0,
+  "Ni": 0.0,
+  "Co": 0.0,
+  "Mo": 0.0,
+  "W": 0.012,
+  "Nb": 0.012,
+  "Al": 0.012,
+  "P": 0.116,
+  "Cu": 0.0,
+  "Ti": 0.512,
+  "Ta": 0.012,
+  "Hf": 0.988,
+  "V": 0.012,
+  "B": 0.148,
+  "N": 0.116,
+  "O": 0.116,
+  "S": 0.116
+ },
+ "n_rows": 250,
+ "heats": [
+  "CPJ-1",
+  "CPJ-10",
+  "CPJ-11",
+  "CPJ-12",
+  "CPJ-13",
+  "CPJ-14",
+  "CPJ-15",
+  "CPJ-16",
+  "CPJ-17",
+  "CPJ-2",
+  "CPJ-3",
+  "CPJ-4",
+  "CPJ-5",
+  "CPJ-6",
+  "CPJ-7",
+  "CPJ-7J",
+  "CPJ-8A",
+  "CPJ-9",
+  "HR52-T1",
+  "HR53-T1",
+  "HR54-T1",
+  "HR58-T1",
+  "HR59-T1",
+  "HR60-T1",
+  "HR61-T1",
+  "HR66-T1",
+  "HR67-T1",
+  "HR68-T1",
+  "P92HBN",
+  "P92LBN",
+  "P92STD",
+  "TAF"
+ ],
+ "loho_metrics": {
+  "MAE_MPa": 62.07522559417725,
+  "RMSE_MPa": 99.16051574293634,
+  "R2": 0.8155670719125555
+ },
+ "xgb_params": {
+  "n_estimators": 500,
+  "learning_rate": 0.03,
+  "max_depth": 3,
+  "min_child_weight": 3,
+  "subsample": 0.8,
+  "colsample_bytree": 0.8,
+  "reg_lambda": 2.0,
+  "objective": "reg:squarederror",
+  "tree_method": "hist",
+  "n_jobs": 4
+ },
+ "xgboost_version": "3.4.1",
+ "composition_rules": "wt%; '<x' (below detection limit) -> x/2; blank -> missing (NaN)",
+ "never_inputs": [
+  "Ultimate Tensile Stress, [MPa]",
+  "Tensile elongation [%]",
+  "Reduction area [%]",
+  "bar_px",
+  "fov_h_um",
+  "fov_w_um",
+  "label_px",
+  "microns_per_px",
+  "scale_bar_um",
+  "scale_cohort"
+ ]
+}
