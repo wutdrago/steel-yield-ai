@@ -283,7 +283,7 @@ def write_overlay(raw, lab, part, rec, extra, pores) -> str:
     out = OVERLAY_DIR / rec["folder"] / (Path(rec["clean_path"]).stem + ".jpg")
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), base, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    return out.relative_to(ROOT).as_posix()
+    return out.relative_to(ROOT).as_posix() if out.is_relative_to(ROOT) else str(out)  # absolute: a caller's temp dir
 
 
 # ---------------------------------------------------------------- per heat

@@ -7,6 +7,7 @@ prediction, training-range checks, native TreeSHAP contributions and micrograph 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -61,15 +62,28 @@ def presets() -> dict[str, dict[str, float]]:
     return out
 
 
-@st.cache_data(show_spinner="Detecting the scale bar and running the classical CV pipeline...", max_entries=16)
 def run_qc(data: bytes, name: str, upx: float | None, cohort: str | None) -> dict:
+    """Analyse one micrograph without persisting it: no server-wide cache, no files left on disk
+    (analyze_micrograph(keep_overlay=False) deletes its temp folder). The last result is kept only in this
+    browser session's st.session_state, so sidebar changes don't re-run the pipeline."""
+    key = (hashlib.sha256(data).hexdigest(), name, upx, cohort)
+    last = st.session_state.get("qc_last")
+    if last is not None and last[0] == key:
+        return last[1]
+    with st.spinner("Detecting the scale bar and running the classical CV pipeline..."):
+        result = _analyse(data, name, upx, cohort)
+    st.session_state.qc_last = (key, result)
+    return result
+
+
+def _analyse(data: bytes, name: str, upx: float | None, cohort: str | None) -> dict:
     try:
         gray = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE) if data else None
     except cv2.error:
         gray = None
     if gray is None:
         return {"qc": {"status": "unreadable image"}, "body": None, "overlay": None}
-    return P.analyze_micrograph(gray, name, upx, cohort)
+    return P.analyze_micrograph(gray, name, upx, cohort, keep_overlay=False)
 
 
 def sample_images() -> list[Path]:
@@ -248,6 +262,8 @@ with tab_qc:
         m_cohort = st.selectbox("cohort (decides the segmentation method)", ["100um_low_mag", "10um_high_mag"], disabled=not manual)
     src = (up.getvalue(), Path(up.name).stem) if up else \
           ((ROOT / "data" / "raw_images" / pick).read_bytes(), pick.replace("/", "_").rsplit(".", 1)[0]) if pick != "-" else None
+    if src is None:
+        st.session_state.pop("qc_last", None)  # upload removed: drop its result too
     if src:
         name = re.sub(r"[^A-Za-z0-9_-]", "_", src[1])[:60] or "upload"
         r = run_qc(src[0], name, m_upx if manual else None, m_cohort if manual else None)

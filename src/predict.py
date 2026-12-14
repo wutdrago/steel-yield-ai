@@ -176,11 +176,13 @@ def _pipeline_modules():
     return load("pre01", "01_preprocess.py"), load("grains02", "02_extract_grains.py")
 
 
-def analyze_micrograph(gray: np.ndarray, name: str, upx: float | None = None, cohort: str | None = None) -> dict:
+def analyze_micrograph(gray: np.ndarray, name: str, upx: float | None = None, cohort: str | None = None,
+                       keep_overlay: bool = True) -> dict:
     """Calibrated classical features of one grayscale micrograph, reusing 01 (crop + scale bar) and 02 (features).
     Returns {"qc": dict, "body": cropped image or None, "overlay": BGR overlay or None}.
     02 needs skimage.graph, which Smart App Control has blocked on some Windows setups: then run in WSL.
-    The overlay is also written to data/overlays/predict/<name>.jpg (gitignored)."""
+    With keep_overlay (the CLI default) the overlay is also saved to data/overlays/predict/<name>.jpg (gitignored).
+    Without it (app.py) every intermediate file lives in one temp folder that is deleted before returning."""
     try:
         m01, m02 = _pipeline_modules()
     except ImportError as e:
@@ -208,13 +210,16 @@ def analyze_micrograph(gray: np.ndarray, name: str, upx: float | None = None, co
     try:
         clean = tmp / f"{name}.png"
         cv2.imwrite(str(clean), body)
-        rec = {"image_id": f"predict/{name}", "folder": "predict", "heat_id": "", "alloy": "",
-               "scale_cohort": cohort, "microns_per_px": upx, "clean_path": str(clean)}
+        # an absolute folder replaces 02's data/overlays/ root, so the overlay lands in tmp too
+        rec = {"image_id": f"predict/{name}", "folder": "predict" if keep_overlay else str(tmp / "overlay"),
+               "heat_id": "", "alloy": "", "scale_cohort": cohort, "microns_per_px": upx, "clean_path": str(clean)}
         feats = m02.process(rec)
+        overlay = cv2.imread(str(ROOT / feats["overlay_path"])) if feats.get("overlay_path") else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    if not keep_overlay:
+        feats["overlay_path"] = ""
     keep = ["status", "scale_cohort", "microns_per_px"] + m02.FEATURES + ["pore_area_frac", "n_interior", "overlay_path"]
-    overlay = cv2.imread(str(ROOT / feats["overlay_path"])) if feats.get("overlay_path") else None
     return {"qc": {k: feats.get(k) for k in keep} | {"calibration": source}, "body": body, "overlay": overlay}
 
 
