@@ -16,6 +16,7 @@ src/04_train_fusion.py  # Approach B, stage B1: frozen MicroNet embeddings + con
 src/05_make_report.py   # Phase 5: master comparison CSV/MD/PNG -> reports/ (runs on Windows)
 src/06_v2_tabular_benchmark.py  # v2 Milestone 1 (WSL): steel_pp_v1 paper-grouped benchmark -> reports/v2_tabular_benchmark.md
 src/07_v2_tmp_family_physics.py # v2 Milestone 1.5 (WSL): TMP features, families + Mondrian, pre-registered physics -> reports/v2_milestone15.md
+src/09_calphad_physics.py # Phase 1 Track A (WSL): pycalphad equilibrium phase fractions + benchmark -> reports/v2_calphad_physics.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
 src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph
 src/calibration.py      # universal microns_per_px: override > FEI/Zeiss/ImageJ/plain TIFF metadata > NETL footer; else unknown_calibration
@@ -200,6 +201,16 @@ End-to-end multimodal PyTorch model:
 ## Milestone 3 guardrails (audit 2026-12-15)
 - Any image normalization / histogram-matching reference (e.g. `P92/10`) must be chosen strictly inside each training fold, never from the full dataset.
 - Embedding caches must be keyed on image content hashes (e.g. SHA-256 of the clean PNG), not on ordered filename lists.
+
+## Phase 1 Track A: CALPHAD features (09, 2026-12-15)
+- TDB: `data/external/calphad/steel_database_fix.tdb` = MatCalc mc_fe v2.059 (ODbL; gitignored, never commit). pycalphad 0.12.1 + pyarrow are in the WSL venv only. The "fix" file still fails pycalphad's grammar on 4 `BCC_DISL` lines (`REF:TEST KOZE10`); 09 patches it **in memory** (count asserted), the file is untouched. No `GP_MAT` in this TDB.
+- Excluded phases: `BCC_DISL`, `H_BCC`, `ALN` (model-only / kinetic twin of `ALN_EQU`), `GRAPHITE`, `DIAMOND_A4` (else plain carbon steels give graphite instead of cementite).
+- Elements (user decision): C and N always kept when reported > 0, others > 0.02 wt%, max 10 alloying elements by wt%; Fe balance; only the 17 v2 ELEMENTS (NETL too). No C or Mn reported -> NaN. Top-7-by-wt% was rejected: it dropped Nb + N from P92 (no MX / Z-phase) and C from 316L.
+- MatCalc has no MX phase: NbC/VN = 2nd `FCC_A1` composition set, Cr2N = `HCP_A3`. 09 relabels vertices with x(C+N) > 0.25 as `FCC_A1#MX` / `HCP_A3#M2X` before bucketing. `bucket_phase_fractions` (user-written): MX/M2X/cementite/M23C6/M7C3/M6C/M3C2/WC/K_CARB -> carbide; LIQUID dropped; anything unknown -> other_precip (sigma, Z, G, AlN, MnS land there). The report's phase -> bucket audit lists every phase seen.
+- T_high = aust_T else 1050 C; T_low = temper_T, else age_T, else test T > 300 C, else 600 C. 136 steel_pp rows have T_low < 673 K (below the TDB's optimised range). Fractions are equilibrium (316L: 10 % sigma at 600 C), i.e. driving forces, not the measured microstructure.
+- Cache `data/external/calphad/calphad_features_cache.parquet` stores RAW phase dicts keyed by composition + T_high + T_low and a config hash (TDB bytes + exclusions + MX split), so re-bucketing never recomputes. 811 keys, 16 fork workers, ~1.8 keys/s, 9 min; 21 keys (2.6 %) non-converged -> NaN, 0 timeouts. Rerun with a warm cache: ~40 s.
+- **Result: 0/3 significant after Holm.** steel_pp broad_base Comp+T+HT+TMP -0.7 MPa macro (p 0.64); NETL all_32 -8.1 (p 0.13); clean_29 -4.0 (p 0.38). Smaller than M1.5's physics_7 on NETL all_32 (-12.3). NETL has no HT text, so its CALPHAD block is a fixed function of composition + test T. The 5-seed permuted control has a p floor of 0.167.
+- Tests: `tests/test_calphad_physics.py`. The pycalphad smoke tests (Fe-9Cr-0.1C, worker pool, timeout kill) skip without pycalphad/TDB; in WSL, copy `src/09*` + the test into `/root/steel-yield-ai` (sync_to_wsl.sh syncs from the main checkout, not a worktree).
 
 ## Git / GitHub (Phase 6, 2026-12-14)
 - Local repo on `main` with MIT `LICENSE` and a portfolio `README.md`. Not pushed yet; pushing is the user's call.
