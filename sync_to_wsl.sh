@@ -5,12 +5,14 @@
 set -euo pipefail
 SRC=/mnt/c/dev/steel-yield-ai
 DST="$HOME/steel-yield-ai"
-mkdir -p "$DST/data/raw_images" "$DST/data/clean_images" "$DST/models"
+mkdir -p "$DST/data/raw_images" "$DST/data/clean_images" "$DST/data/external" "$DST/models"
 
 rsync -a --exclude '__pycache__' "$SRC/src/" "$DST/src/"
 rsync -a "$SRC/CLAUDE.md" "$SRC/requirements.txt" "$SRC/sync_to_wsl.sh" "$DST/"
 rsync -a "$SRC/data/raw_images/" "$DST/data/raw_images/"
 [ -d "$SRC/data/grain_masks" ] && rsync -a "$SRC/data/grain_masks/" "$DST/data/grain_masks/"
+# external tabular datasets (steelbench/, steel_pp_v1/): input-only, no --delete so nothing made in WSL is wiped
+[ -d "$SRC/data/external" ] && rsync -a "$SRC/data/external/" "$DST/data/external/"
 # derived by 01_preprocess.py on Windows: mirror exactly so stale crops can't linger
 rsync -a --delete "$SRC/data/clean_images/" "$DST/data/clean_images/"
 # input CSVs only; 02+ outputs (grain_features*.csv, overlays, audit PNGs) are made in WSL -> pull_from_wsl.sh

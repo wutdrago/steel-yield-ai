@@ -21,6 +21,9 @@ data/raw_images/
 data/tensile*.csv
 data/*.zip
 
+# external third-party datasets (SteelBench, steel_pp_v1): download them, don't redistribute them
+data/external/
+
 # large / regenerable data (01/02/04 outputs)
 data/clean_images/
 data/grain_masks/
