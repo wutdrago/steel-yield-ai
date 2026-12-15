@@ -173,6 +173,19 @@ Then open <http://localhost:8501>.
 - **Micrograph QC:** upload a `.bmp` / `.png` / `.tif` micrograph. The app reads the scale bar, crops the overlays, runs the classical CV pipeline (02), and shows the crop, the segmentation overlay and calibrated grain / intercept / orientation / pore statistics. These are **QC metrics, not model inputs**.
 - **Audit & benchmark:** the master comparison chart and a summary of the findings.
 
+## Run with Docker
+
+A lightweight CPU image (Python 3.12, no CUDA / PyTorch, no training data) runs prediction, batch micrograph QC and the web app locally, for example on private or NDA data that must stay on site:
+
+```bash
+docker build -t steel-yield-ai .
+docker run --rm --network none steel-yield-ai python src/predict.py --composition examples/example_9cr_alloy.json -t 24 600
+docker run --rm --network none -v /lab/data/micrographs:/data:ro steel-yield-ai python src/qc_folder.py /data > qc.csv
+docker run --rm -p 127.0.0.1:8501:8501 steel-yield-ai streamlit run app.py --server.address=0.0.0.0
+```
+
+All commands (overlays, manual calibration, Windows paths) are in [CONTRIBUTING_DATA.md](CONTRIBUTING_DATA.md#run-locally-with-docker-private--nda-data).
+
 ## Reproduce from scratch
 
 ### 1. Data (not redistributed here)
@@ -214,7 +227,9 @@ With the Windows + WSL split: run 01 and 05 on Windows. Push inputs with `wsl -d
 src/01_preprocess.py … 05_make_report.py, predict.py
 src/06_v2_tabular_benchmark.py      v2 Milestone 1: paper-grouped literature benchmark + NETL transfer
 src/07_v2_tmp_family_physics.py     v2 Milestone 1.5: processing (TMP) features, families, pre-registered physics
+src/qc_folder.py                    batch micrograph QC for a folder (CSV), reuses src/predict.py
 app.py                              Streamlit web UI (reuses src/predict.py)
+Dockerfile, requirements-docker.txt lightweight CPU image: prediction, QC, web app (no CUDA / PyTorch)
 examples/example_9cr_alloy.json     hypothetical composition for the Quickstart
 models/xgb_{all_32,low_mag}_tabular{.json,_card.json}   shipped models (rest of models/ is regenerated)
 reports/master_comparison.{csv,md}  every approach x view, with tests and controls

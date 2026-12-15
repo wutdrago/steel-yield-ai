@@ -1,0 +1,42 @@
+# Keep the build context small and free of data/secrets. The Dockerfile COPYs only src/, models/,
+# examples/, reports/, app.py and CONTRIBUTING_DATA.md; this file is the second line of defence.
+.git
+.gitattributes
+.venv
+venv
+.claude
+linkedin_post
+
+# source / external / regenerable data (never baked into the image)
+data/raw_images
+data/clean_images
+data/external
+data/overlays
+data/grain_masks
+data/tensile*.csv
+data/*.zip
+data/*.npz
+data/audit_*.png
+
+# models/: only the four shipped tabular files (same whitelist as .gitignore)
+models/v2
+models/*
+!models/xgb_all_32_tabular.json
+!models/xgb_all_32_tabular_card.json
+!models/xgb_low_mag_tabular.json
+!models/xgb_low_mag_tabular_card.json
+
+# caches, secrets, large binaries
+**/__pycache__
+**/*.pyc
+**/.ipynb_checkpoints
+.env
+**/.env
+**/.env.*
+.streamlit/secrets.toml
+**/*.pth
+**/*.pth.tar
+**/*.pt
+**/*.bmp
+**/*.tif
+**/*.tiff

@@ -17,7 +17,9 @@ src/05_make_report.py   # Phase 5: master comparison CSV/MD/PNG -> reports/ (run
 src/06_v2_tabular_benchmark.py  # v2 Milestone 1 (WSL): steel_pp_v1 paper-grouped benchmark -> reports/v2_tabular_benchmark.md
 src/07_v2_tmp_family_physics.py # v2 Milestone 1.5 (WSL): TMP features, families + Mondrian, pre-registered physics -> reports/v2_milestone15.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
+src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph
 app.py                  # Streamlit web UI (Windows .venv): imports src/predict.py, no ML logic of its own
+Dockerfile, requirements-docker.txt, .dockerignore  # lightweight CPU image (predict/QC/app) for labs with NDA data
 models/                 # saved model artifacts (gitignored; xgb_*_card.json = model cards for predict.py)
 reports/                # tracked, GitHub-ready results (master_comparison.*)
 data/metadata.csv       # written by 01: one row per image (alloy, heat_id, microns_per_px, scale_cohort, clean_path, status, ...)
@@ -130,6 +132,15 @@ End-to-end multimodal PyTorch model:
   - Composition fields are `text_input`, not `number_input`: a cleared `number_input` falls back to 0.0, which would turn "missing" B/N/O (the HR-family flag) into 0 wt%. Text also accepts `<0.01` via `wt_pct`.
   - Smoke test: `streamlit.testing.v1.AppTest` (model switch, presets, out-of-range, blanks); `.claude/launch.json` holds the preview config.
 - `src/05_make_report.py` (Windows): `reports/master_comparison.{csv,md}` and `reports/figures/*` (each < 1 MB, asserted) from the saved 03/04 outputs.
+
+## Docker image (2026-12-15)
+- `python:3.12-slim` + `requirements-docker.txt` (pinned: numpy, pandas, scipy, scikit-image, opencv-python-headless, `xgboost-cpu` == the cards' `xgboost_version`, streamlit, altair). No torch/timm/shap/sklearn: the image only predicts and runs QC, it never trains.
+  - `xgboost-cpu`, not `xgboost`: the Linux `xgboost` wheel pulls `nvidia-nccl-cu12` (~300 MB). Bump it together with the model cards.
+  - **No apt packages.** Headless OpenCV needs no libGL/GLib, and every wheel bundles its native libs (libgomp, OpenBLAS, codecs). `LD_DEBUG=files` over predict + QC + the app import loaded only glibc/libgcc/libstdc++/zlib + CPython's own libs. If a future wheel fails on slim with a missing `.so`, add only that package.
+- Copies `src/ models/ examples/ reports/ app.py CONTRIBUTING_DATA.md`; non-root user `steel` (uid 10001); only `/app/data` is writable (predict.py `--image` overlays). Default CMD `python src/predict.py --help`, no ENTRYPOINT so any command can be run.
+- `.dockerignore` repeats the `.gitignore` models whitelist, so a dev checkout with a full `models/` builds the same image as a fresh clone.
+- Docs (`CONTRIBUTING_DATA.md`, "Run locally with Docker"): `--network none` for predict/QC, `-v ...:/data:ro`, app published on `127.0.0.1:8501` only.
+- Docker is not installed on the dev machine (Windows or WSL): the image was validated by replaying its steps in a clean Python 3.12 venv in WSL, not by `docker build`.
 
 ## v2 Milestone 1 facts (06, 2026-12-15)
 - Data: `data/external/steel_pp_v1/` (literature-extracted YS with per-value provenance, CC BY 4.0, Zenodo doi 10.5281/zenodo.24231683) and `data/external/steelbench/` (aux training rows only). Gitignored, never redistributed; synced one way to WSL. Outputs in `models/v2/` (WSL, gitignored) and `reports/v2_tabular_benchmark.md`.

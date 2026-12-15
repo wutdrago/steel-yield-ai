@@ -1,0 +1,13 @@
+# Lightweight CPU image (Dockerfile): src/predict.py, src/qc_folder.py, src/01_preprocess.py,
+# src/02_extract_grains.py and app.py. No torch / timm / shap / scikit-learn (training-only, see requirements.txt).
+# Pinned to the versions the shipped models were trained with (WSL) and the app was tested with (Windows .venv).
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+scikit-image==0.26.0
+# headless: no GUI, so no libGL; same OpenCV version as the dev environments
+opencv-python-headless==5.1.0.95
+# == models/xgb_*_card.json "xgboost_version"; the -cpu wheel drops the ~300 MB nvidia-nccl dependency
+xgboost-cpu==3.4.1
+streamlit==1.68.0
+altair==6.4.0
