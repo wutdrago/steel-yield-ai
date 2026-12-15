@@ -125,8 +125,17 @@ def fei_um_per_px(text: str, shape) -> dict:
         upx = float(pw) * 1e6
     except ValueError:
         return _unknown(src, f"FEI PixelWidth is not a number: {pw!r}", _frame(shape))
+    if not upx > 0:   # also NaN; a zero width must fail, not slip past the square-pixel check below
+        return _unknown(src, f"FEI PixelWidth must be > 0: {pw!r}", _frame(shape))
     ph = _ini_value(text, "Scan", "PixelHeight") or _ini_value(text, "EScan", "PixelHeight")
-    if ph and _as_float(ph) and abs(float(ph) - float(pw)) > ANISOTROPY_TOL * abs(float(pw)):
+    if ph is not None:
+        try:
+            phf = float(ph)
+        except ValueError:
+            return _unknown(src, f"FEI PixelHeight is not a number: {ph!r}", _frame(shape))
+        if not phf > 0:
+            return _unknown(src, f"FEI PixelHeight must be > 0: {ph!r}", _frame(shape))
+    if ph is not None and abs(float(ph) - float(pw)) > ANISOTROPY_TOL * abs(float(pw)):
         return _unknown(src, f"non-square pixels: PixelWidth {pw} vs PixelHeight {ph} m", _frame(shape))
     crop, detail = _frame(shape), f"[Scan] PixelWidth={pw} m"
     ry, rx = _ini_value(text, "Image", "ResolutionY"), _ini_value(text, "Image", "ResolutionX")

@@ -146,11 +146,14 @@ NETL = Path(os.environ.get("NETL_DATA", SRC.parent / "data"))
 def test_netl_footer_matches_01_preprocess():
     meta = pd.read_csv(NETL / "metadata.csv")
     sample = meta[(meta.status == "ok") & (meta.scale_source == "label")].groupby("folder").head(1)
+    compared = 0
     for r in sample.itertuples():
         res = C.calibrate(NETL / r.raw_path.replace("data/", "", 1))
         assert (res["status"], res["source"]) == ("ok", "netl_footer"), r.image_id
         assert res["microns_per_px"] == r.microns_per_px, r.image_id
         assert res["crop_box"] == (r.crop_top, r.crop_bottom, r.crop_left, r.crop_right), r.image_id
+        compared += 1
+    assert compared > 0, "metadata filter selected no images: nothing was compared"
 
 
 # ---------------------------------------------------------------- validator
@@ -379,11 +382,13 @@ def test_read_epfl_curves_from_xlsx(tmp_path):
             ws.cell(3, c + k, u)
         for i, (fi, xi) in enumerate(zip(f, x)):
             ws.cell(4 + i, c, i * 0.1); ws.cell(4 + i, c + 1, float(fi))
-            ws.cell(4 + i, c + 2, float(xi)); ws.cell(4 + i, c + 3, float(xi))
+            ws.cell(4 + i, c + 2, 7.0 * float(xi) + 1.0); ws.cell(4 + i, c + 3, float(xi))  # Stroke != Ext.1
     wb.save(tmp_path / "t.xlsx")
     curves = M.read_epfl_curves(tmp_path / "t.xlsx")
     assert list(curves) == ["A_AB", "B_600"]                   # names stripped
     np.testing.assert_allclose(curves["A_AB"][0], f)
+    np.testing.assert_allclose(curves["A_AB"][1], x)             # extensometer (Ext.1), not crosshead Stroke
+    assert not np.allclose(curves["A_AB"][1], 7.0 * x + 1.0)
 
 
 def test_read_h5oina_header(tmp_path):

@@ -76,7 +76,8 @@ LEAK: dict[str, dict] = {}
 
 def leak(name: str, cond: bool, n: int = 1, detail: str = "") -> None:
     """Record + enforce a leakage assertion (counts how many times it was checked)."""
-    assert cond, f"LEAKAGE ASSERTION FAILED: {name} {detail}"
+    if not cond:  # explicit raise, not `assert`: `python -O` must not strip the check and record a false pass
+        raise AssertionError(f"LEAKAGE ASSERTION FAILED: {name} {detail}")
     e = LEAK.setdefault(name, {"checks": 0, "status": "pass"})
     e["checks"] += n
 
@@ -335,6 +336,8 @@ def build_aux(sb: pd.DataFrame) -> pd.DataFrame:
     f["q_any"] = q.isin(["water", "oil"]).astype(float)
     f.loc[q.isna(), ["q_water", "q_oil", "c_air", "q_any"]] = np.nan
     f["ys"] = s.yield_strength
+    # Grade-level ids, NOT paper ids: SteelBench rows carry no source paper, so "steelbench:<grade>" being
+    # disjoint from steel_pp source_ids cannot rule out that both draw on the same underlying papers.
     f["source_id"] = "steelbench:" + s.grade_id.astype(str)
     return f.reset_index(drop=True)
 
@@ -509,6 +512,7 @@ def main() -> int:
     # ------------------------------------------------------------------ ablations
     aux = build_aux(sb)
     leak("aux_is_steelbench_only", aux.source_id.str.startswith("steelbench:").all(), n=len(aux))
+    # ID-string disjointness only (grade ids vs paper ids); see build_aux. Aux never helped and is not in the winner.
     leak("aux_papers_not_in_steel_pp", set(aux.source_id).isdisjoint(set(y_all.source_id)))
     metrics, per_paper_tab, oof_parts = [], {}, []
     for cname, df in cohorts.items():
@@ -799,6 +803,9 @@ def write_report(counts, anomalies, miss, met, tests, sens, conf, zs, summ, wil,
           "## 8. Caveats\n",
           "- steel_pp values are literature-extracted (CC BY 4.0): heat-treatment text is parsed with regexes (coverage in `feature_coverage.csv`, unparsed sample in `ht_unparsed_sample.csv`).\n"
           f"- NETL id overlap with steel_pp text: {sum(hits.values())} hits. Related 9Cr/T92/P92 states exist ({len(t92)} states, {t92.source_id.nunique()} papers): same grade family, independent measurements.\n"
+          "- steelbench aux ids are grade-level (`steelbench:<grade_id>`), not paper ids: `aux_papers_not_in_steel_pp` only checks "
+          "ID-string disjointness and cannot rule out that SteelBench and steel_pp draw on the same underlying papers. "
+          "SteelBench aux did not improve performance and is not used in the winning model (`comp_physics_ht`).\n"
           "- steelbench `EMK_spec` values are specification values at room temperature (test T set to 23 C); test T of unspecified rows is NaN.\n"
           "- Conformal intervals are marginal over papers, not conditional on temperature or strength; see the RT / elevated rows.\n"
           "- Exploratory: the `netl_only_comp_only` control (and the physics-descriptor gain on NETL it isolates) was added after seeing the first joint results; "

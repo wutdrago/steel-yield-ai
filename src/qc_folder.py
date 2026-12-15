@@ -31,6 +31,13 @@ import predict as P  # noqa: E402
 IMAGE_EXTS = {".bmp", ".tif", ".tiff", ".png", ".jpg", ".jpeg"}  # == 01_preprocess.IMAGE_EXTS
 
 
+def overlay_name(rel: str) -> str:
+    """Flat, collision-free overlay name: 'a/sample.tif' -> 'a__sample_tif.jpg' (keeps the extension, so
+    sample.tif and sample.png in one folder do not overwrite each other)."""
+    stem, _, ext = rel.rpartition(".")
+    return f"{stem.replace('/', '__')}_{ext.lower()}.jpg"
+
+
 def qc_folder(folder: Path, upx: float | None, cohort: str | None, overlays: Path | None) -> pd.DataFrame:
     paths = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
     rows = []
@@ -44,9 +51,10 @@ def qc_folder(folder: Path, upx: float | None, cohort: str | None, overlays: Pat
         res = P.analyze_micrograph(gray, path.stem, upx, cohort, keep_overlay=False)
         rows.append({"file": rel} | {k: v for k, v in res["qc"].items() if k != "overlay_path"})
         if overlays is not None and res["overlay"] is not None:
-            out = overlays / (rel.rsplit(".", 1)[0].replace("/", "__") + ".jpg")  # flat, collision-free names
+            out = overlays / overlay_name(rel)
             out.parent.mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(out), res["overlay"], [cv2.IMWRITE_JPEG_QUALITY, 85])
+            if not cv2.imwrite(str(out), res["overlay"], [cv2.IMWRITE_JPEG_QUALITY, 85]):
+                rows[-1]["status"] = f"overlay write failed: {out}"
     return pd.DataFrame(rows, columns=None if rows else ["file", "status"])
 
 

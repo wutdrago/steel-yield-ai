@@ -255,6 +255,7 @@ Per-heat Wilcoxon (joint vs baselines):
 
 - steel_pp values are literature-extracted (CC BY 4.0): heat-treatment text is parsed with regexes (coverage in `feature_coverage.csv`, unparsed sample in `ht_unparsed_sample.csv`).
 - NETL id overlap with steel_pp text: 0 hits. Related 9Cr/T92/P92 states exist (111 states, 15 papers): same grade family, independent measurements.
+- steelbench aux ids are grade-level (`steelbench:<grade_id>`), not paper ids: `aux_papers_not_in_steel_pp` only checks ID-string disjointness and cannot rule out that SteelBench and steel_pp draw on the same underlying papers. SteelBench aux did not improve performance and is not used in the winning model (`comp_physics_ht`).
 - steelbench `EMK_spec` values are specification values at room temperature (test T set to 23 C); test T of unspecified rows is NaN.
 - Conformal intervals are marginal over papers, not conditional on temperature or strength; see the RT / elevated rows.
 - Exploratory: the `netl_only_comp_only` control (and the physics-descriptor gain on NETL it isolates) was added after seeing the first joint results; it was not pre-specified, so its p-values are uncorrected for multiple comparisons.

@@ -197,6 +197,10 @@ End-to-end multimodal PyTorch model:
 - **Pre-registered physics_7** (8 Wilcoxon tests, Holm): 0 significant. Best: NETL all_32 -12.3 MPa (p 0.007, Holm 0.055), steel_pp broad comp-only -7.0 (p 0.015, Holm 0.108). With HT+TMP present the gain shrinks to +1.2 / -3.1 MPa. Random-combination controls never help (7/8 settings: physics beats all 10, but p floor 0.09). M1's uncorrected NETL physics gain is therefore not confirmed.
   - `solid_solution_MPa` uses 5544 MPa/wt% on total C+N, so ρ = 0.94 with C. The coefficient table is unverified against Pickering's text; W/V/Co/Nb values are assumptions.
 
+## Milestone 3 guardrails (audit 2026-12-15)
+- Any image normalization / histogram-matching reference (e.g. `P92/10`) must be chosen strictly inside each training fold, never from the full dataset.
+- Embedding caches must be keyed on image content hashes (e.g. SHA-256 of the clean PNG), not on ordered filename lists.
+
 ## Git / GitHub (Phase 6, 2026-12-14)
 - Local repo on `main` with MIT `LICENSE` and a portfolio `README.md`. Not pushed yet; pushing is the user's call.
 - Tracked: `src/`, `examples/`, `reports/`, the derived `data/*.csv` tables, and **only** the two tabular models + cards in `models/` (whitelisted in `.gitignore`). The NETL source data (`data/tensile*.csv`, `raw_images/`) is deliberately not redistributed.
