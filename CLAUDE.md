@@ -18,6 +18,9 @@ src/06_v2_tabular_benchmark.py  # v2 Milestone 1 (WSL): steel_pp_v1 paper-groupe
 src/07_v2_tmp_family_physics.py # v2 Milestone 1.5 (WSL): TMP features, families + Mondrian, pre-registered physics -> reports/v2_milestone15.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
 src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph
+src/calibration.py      # universal microns_per_px: override > FEI/Zeiss/ImageJ/plain TIFF metadata > NETL footer; else unknown_calibration
+src/08_multilab_ingest.py # validate a lab's 3-table bundle; export-netl (golden test); stage-epfl
+tests/                  # pytest (python -m pytest tests -q; Windows .venv has pytest); synthetic data only
 app.py                  # Streamlit web UI (Windows .venv): imports src/predict.py, no ML logic of its own
 Dockerfile, requirements-docker.txt, .dockerignore  # lightweight CPU image (predict/QC/app) for labs with NDA data
 models/                 # saved model artifacts (gitignored; xgb_*_card.json = model cards for predict.py)
@@ -141,6 +144,14 @@ End-to-end multimodal PyTorch model:
 - `.dockerignore` repeats the `.gitignore` models whitelist, so a dev checkout with a full `models/` builds the same image as a fresh clone.
 - Docs (`CONTRIBUTING_DATA.md`, "Run locally with Docker"): `--network none` for predict/QC, `-v ...:/data:ro`, app published on `127.0.0.1:8501` only.
 - Docker is not installed on the dev machine (Windows or WSL): the image was validated by replaying its steps in a clean Python 3.12 venv in WSL, not by `docker build`.
+
+## Multi-lab ingest (calibration.py + 08, 2026-12-15)
+- `calibration.calibrate(path, microns_per_px=None, gray=None)` -> `{microns_per_px, source, crop_box, status, detail}`. A source that is present but unusable (an FEI tag without PixelWidth, an override <= 0, non-square pixels, a value outside 1e-5..100 µm/px) fails with `unknown_calibration`; it does not fall through to the next source.
+  - ImageJ `unit=pixel` means "uncalibrated" and blocks the generic XResolution path (ImageJ also writes dpi-like tags).
+  - The NETL footer path copies 01's measurement line by line (01 itself is untouched). Golden result: **837/837 identical `microns_per_px` and `crop_box`** vs `metadata.csv` (2026-12-15).
+- 3-table schema (`specimens`, `mechanical_tests`, `micrographs`; keys `lab_id`, `heat_id`, `specimen_id`; element columns = wt%, `<x` allowed). Validator exit codes are the same as `qc_folder.py` (0 / 1 errors / 2 missing-or-empty table). Elongation is only `>= 0` (warning above 100 %); reduction of area must be 0–100.
+- `export-netl` -> `data/external/netl_v2/` (main checkout, gitignored): 53 specimens (one per heat; NETL has no specimen ids), 399 tests, 837 micrographs (`image_path` relative to `data/raw_images`). VALID; 1 warning: **HR60-T1 at 650 °C has 129.4 % elongation (RA 85.9 %)**. It is kept as real: other HR heats reach 60–94 % at 650 °C.
+- EPFL (staged 2026-12-15 in `data/external/epfl/`, not extracted): `mechanical-fig14-15-18.zip` = one `tensile_all_dir_paper.xlsx`. `ebsd.zip` = 1.4 GB / 8 GB unzipped: 26 Oxford `.h5oina` EBSD maps (fig2: 316L and `0_8p`…`2p` variants), EDS `.raw`/`.rpl` cubes, 1 BMP. Not yet mapped to the schema.
 
 ## v2 Milestone 1 facts (06, 2026-12-15)
 - Data: `data/external/steel_pp_v1/` (literature-extracted YS with per-value provenance, CC BY 4.0, Zenodo doi 10.5281/zenodo.24231683) and `data/external/steelbench/` (aux training rows only). Gitignored, never redistributed; synced one way to WSL. Outputs in `models/v2/` (WSL, gitignored) and `reports/v2_tabular_benchmark.md`.

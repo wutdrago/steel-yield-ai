@@ -15,6 +15,8 @@ This project benchmarks how well yield strength (MPa) can be predicted for *unse
 
 Send your data **as it is**: the raw Excel/CSV sheets plus the image folder(s), in whatever layout your lab uses. We do the mapping, unit conversion and scale-bar calibration, and we send the parsed table back to you for checking before anything is used.
 
+*Optional:* if you prefer to format the data yourself, the target is three CSV tables (`specimens.csv`, `mechanical_tests.csv`, `micrographs.csv`; columns are listed at the top of [`src/08_multilab_ingest.py`](src/08_multilab_ingest.py)). You can check a bundle locally, without sending anything, with `python src/08_multilab_ingest.py validate <folder>`, or in Docker: `docker run --rm --network none -v /lab/bundle:/data:ro steel-yield-ai python src/08_multilab_ingest.py validate /data`. Pixel sizes are read from FEI / Thermo Fisher, Zeiss and ImageJ TIFF metadata when the `microns_per_px` column is blank. Without a readable source the image is reported as `unknown_calibration`, never given a default.
+
 ## Minimum fields
 
 | Field | Notes |

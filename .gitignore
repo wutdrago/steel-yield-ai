@@ -2,6 +2,7 @@
 .venv/
 venv/
 __pycache__/
+.pytest_cache/
 *.pyc
 .ipynb_checkpoints/
 .claude/settings.local.json
