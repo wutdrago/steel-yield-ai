@@ -247,3 +247,186 @@ def test_header_only_table_exit_2(tmp_path, capsys):
 def test_validator_errors(tmp_path, capsys, table, old, new, message):
     code, out = run_validate(make_bundle(tmp_path / "b", **{table: (old, new)}), capsys)
     assert code == 1 and message in out, out
+
+
+# ---------------------------------------------------------------- export-epfl (synthetic curves, maps and zips)
+E_SYN, EPS0_SYN, SIG_Y, H_SYN = 150e3, 5e-4, 500.0, 2e3     # MPa, seating strain, MPa, MPa (linear hardening)
+
+
+def bilinear_curve(n=20000, eps_max=0.10, neck=0.02):
+    """Force (N) / extension (mm) of an elastic-linear-hardening bar with extensometer seating, then a falling neck.
+    Exact 0.2 % offset yield = SIG_Y + H * 0.002 E / (E - H)."""
+    eps = np.linspace(0, eps_max, n)
+    sig = np.where(eps < EPS0_SYN, 0.0, E_SYN * (eps - EPS0_SYN))
+    eps_y = EPS0_SYN + SIG_Y / E_SYN
+    sig = np.where(eps > eps_y, SIG_Y + H_SYN * (eps - eps_y), sig)
+    tail = eps > eps_max - neck
+    sig[tail] -= 20e3 * (eps[tail] - (eps_max - neck))          # necking: stress falls after the maximum
+    return sig * M.EPFL_A0_MM2, eps * M.EPFL_L0_MM
+
+
+def test_tensile_from_curve_recovers_offset_yield():
+    fit = M.tensile_from_curve(*bilinear_curve())
+    expected = SIG_Y + H_SYN * 0.002 * E_SYN / (E_SYN - H_SYN)
+    assert fit["ys_MPa"] == pytest.approx(expected, abs=0.5)
+    assert fit["E_fit_GPa"] == pytest.approx(E_SYN / 1e3, rel=1e-3)
+    assert fit["elastic_r2"] > 0.9999
+    assert fit["elongation_pct"] == pytest.approx(100 * (0.10 - EPS0_SYN), abs=0.01)   # seating removed
+    assert fit["uts_MPa"] < SIG_Y + H_SYN * 0.10
+
+
+def test_tensile_from_curve_without_elastic_points_is_nan():
+    fit = M.tensile_from_curve([0.0, 100.0, 2000.0, 1500.0], [0.0, 0.01, 0.02, 0.03])
+    assert math.isnan(fit["ys_MPa"]) and fit["n_elastic"] < 10
+
+
+@pytest.mark.parametrize("al, expected", [      # Table 1 blend rows of the paper
+    (1.0, {"Cr": 17.42, "Mn": 1.39, "Mo": 2.41, "Ni": 12.75, "Si": 0.50}),
+    (2.0, {"Cr": 17.25, "Mn": 1.37, "Mo": 2.38, "Ni": 12.62, "Si": 0.50}),
+])
+def test_epfl_composition_reproduces_table1_blends(al, expected):
+    comp = M.epfl_composition(al)
+    for el, v in expected.items():
+        assert comp[el] == pytest.approx(v, abs=0.006), el
+    assert comp["Al"] == al and sum(comp.values()) == pytest.approx(100, abs=1e-6)
+    assert "Al" not in M.epfl_composition(0.0)
+
+
+GOOD_FIT = {"ys_MPa": 600.0, "uts_MPa": 900.0, "E_fit_GPa": 150.0, "elastic_r2": 0.999, "n_elastic": 400,
+            "elongation_pct": 30.0, "n_points": 5000}
+
+
+def test_curve_quality_keeps_a_good_curve():
+    assert M.curve_quality_issue(dict(GOOD_FIT)) is None
+
+
+@pytest.mark.parametrize("change", [
+    {"ys_MPa": math.nan},                     # no crossing of the offset line
+    {"elastic_r2": 0.2135},                   # 1_5hp22_800: the elastic segment is unusable
+])
+def test_curve_quality_rejects_broken_fits(change):
+    reason = M.curve_quality_issue(GOOD_FIT | change)
+    assert isinstance(reason, str) and reason
+
+
+def fake_epfl_inputs():
+    fits = {c: dict(GOOD_FIT) for cond in M.EPFL_CLEAN.values() for c in cond["curves"]}
+    headers = {cond["map"]: {"specimen_label": cond["label"], "x_step_um": 0.3, "y_step_um": 0.3, "x_cells": 400,
+                             "y_cells": 300, "magnification": 500.0, "phases": ["Iron fcc", "Iron bcc (old)"]}
+               for cond in M.EPFL_CLEAN.values()}
+    return fits, headers
+
+
+def write_epfl_bundle(root: Path, fits, headers) -> Path:
+    spec, mech, micro, _ = M.epfl_tables(fits, headers)
+    root.mkdir(parents=True)
+    for name, df in (("specimens", spec), ("mechanical_tests", mech), ("micrographs", micro)):
+        df.to_csv(root / f"{name}.csv", index=False)
+    for p in micro["image_path"]:                          # stand-in map files (validate only checks they exist)
+        (root / p).parent.mkdir(parents=True, exist_ok=True)
+        (root / p).write_bytes(b"\x89HDF\r\n\x1a\n")
+    return root
+
+
+def test_epfl_tables_are_the_8_clean_conditions_and_validate(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(M, "curve_quality_issue", lambda fit: None)
+    fits, headers = fake_epfl_inputs()
+    spec, mech, micro, excluded = M.epfl_tables(fits, headers)
+    assert len(spec) == len(micro) == 8 and len(mech) == 13 and not excluded
+    assert set(mech["test_id"]).isdisjoint({""}) and mech["test_id"].is_unique
+    assert (mech["ys_definition"] == M.EPFL_YS_DEFINITION).all() and mech["ys_definition"].str.contains("computed").all()
+    assert set(mech["loading_direction"].str[0]) == {"V", "H"}
+    assert not any(c in micro.columns for c in ("scale_cohort", "fov_um"))       # no magnification leak columns
+    code, out = run_validate(write_epfl_bundle(tmp_path / "epfl", fits, headers), capsys)
+    assert code == 0, out
+
+
+def test_epfl_tables_drop_curves_failing_quality(monkeypatch):
+    monkeypatch.setattr(M, "curve_quality_issue", lambda fit: "bad" if fit["elastic_r2"] < 0.9 else None)
+    fits, headers = fake_epfl_inputs()
+    fits["1_5hp22_800"]["elastic_r2"] = 0.2135
+    _, mech, _, excluded = M.epfl_tables(fits, headers)
+    assert len(mech) == 12 and len(excluded) == 1 and excluded[0].startswith("1_5hp22_800")
+
+
+def test_epfl_tables_refuse_a_map_with_the_wrong_internal_label(monkeypatch):
+    monkeypatch.setattr(M, "curve_quality_issue", lambda fit: None)
+    fits, headers = fake_epfl_inputs()
+    headers["fig2/1_2p Site 1 Map Data 1.h5oina"]["specimen_label"] = "550deg_3h"
+    with pytest.raises(ValueError, match="Specimen Label"):
+        M.epfl_tables(fits, headers)
+
+
+def test_epfl_tables_refuse_a_missing_curve(monkeypatch):
+    monkeypatch.setattr(M, "curve_quality_issue", lambda fit: None)
+    fits, headers = fake_epfl_inputs()
+    del fits["316L_5"]
+    with pytest.raises(ValueError, match="316L_5"):
+        M.epfl_tables(fits, headers)
+
+
+def test_read_epfl_curves_from_xlsx(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "long_machined_april"
+    f, x = bilinear_curve(n=500)
+    for j, name in enumerate(["A_AB ", "B_600"]):
+        c = 4 * j + 1
+        for k, (q, u) in enumerate([("Time", "sec"), ("Force", "N"), ("Stroke", "mm"), ("Ext.1", "mm")]):
+            ws.cell(1, c + k, name if k == 0 else None)
+            ws.cell(2, c + k, q)
+            ws.cell(3, c + k, u)
+        for i, (fi, xi) in enumerate(zip(f, x)):
+            ws.cell(4 + i, c, i * 0.1); ws.cell(4 + i, c + 1, float(fi))
+            ws.cell(4 + i, c + 2, float(xi)); ws.cell(4 + i, c + 3, float(xi))
+    wb.save(tmp_path / "t.xlsx")
+    curves = M.read_epfl_curves(tmp_path / "t.xlsx")
+    assert list(curves) == ["A_AB", "B_600"]                   # names stripped
+    np.testing.assert_allclose(curves["A_AB"][0], f)
+
+
+def test_read_h5oina_header(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    with h5py.File(tmp_path / "m.h5oina", "w") as f:
+        h = f.create_group("1/EBSD/Header")
+        h["Specimen Label"] = np.array([b"1_5p_AB25"])
+        for k, v in (("X Step", 0.3), ("Y Step", 0.3), ("Magnification", 500.0)):
+            h[k] = np.array([v], dtype="f4")
+        h["X Cells"], h["Y Cells"] = np.array([400], "i4"), np.array([300], "i4")
+        for i, name in ((1, b"Iron fcc"), (2, b"Iron bcc (old)")):
+            h[f"Phases/{i}/Phase Name"] = np.array([name])
+    hd = M.read_h5oina_header(tmp_path / "m.h5oina")
+    assert hd["specimen_label"] == "1_5p_AB25" and hd["x_cells"] == 400 and hd["y_cells"] == 300
+    assert hd["x_step_um"] == pytest.approx(0.3) and hd["phases"] == ["Iron fcc", "Iron bcc (old)"]
+
+
+def make_zip(path: Path, members: dict[str, bytes], symlink: str | None = None) -> Path:
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+        if symlink:
+            info = zipfile.ZipInfo(symlink)
+            info.external_attr = (0o120777 << 16)
+            z.writestr(info, "/etc/passwd")
+    return path
+
+
+def test_safe_extract_keeps_only_requested_extensions(tmp_path):
+    z = make_zip(tmp_path / "ok.zip", {"ebsd/fig2/a.h5oina": b"h5", "ebsd/fig2/a.raw": b"big", "ebsd/b.rpl": b"r"})
+    assert M.safe_extract(z, tmp_path / "out", {".h5oina", ".rpl"}) == 2
+    assert (tmp_path / "out/ebsd/fig2/a.h5oina").read_bytes() == b"h5"
+    assert not (tmp_path / "out/ebsd/fig2/a.raw").exists()
+
+
+@pytest.mark.parametrize("members, symlink", [
+    ({"../escape.xlsx": b"x"}, None),
+    ({"a/../../escape.xlsx": b"x"}, None),
+    ({}, "link.xlsx"),
+])
+def test_safe_extract_refuses_unsafe_members(tmp_path, members, symlink):
+    z = make_zip(tmp_path / "bad.zip", members, symlink)
+    with pytest.raises(ValueError):
+        M.safe_extract(z, tmp_path / "out", {".xlsx"})
+    assert not (tmp_path / "escape.xlsx").exists()

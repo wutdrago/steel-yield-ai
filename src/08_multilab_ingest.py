@@ -4,7 +4,8 @@ Bundle layout (one folder per lab; images may sit anywhere under --image-root, d
   specimens.csv         lab_id, heat_id, specimen_id [, composition_basis, heat_treatment, processing_route,
                         product_form, notes] + one column per element in wt% (C, Cr, Mo, ...; "<0.01" allowed)
   mechanical_tests.csv  lab_id, heat_id, specimen_id, test_temperature_C, yield_strength_MPa
-                        [, test_id, uts_MPa, elongation_pct, reduction_area_pct, ys_definition, strain_rate_per_s, notes]
+                        [, test_id, uts_MPa, elongation_pct, reduction_area_pct, ys_definition, strain_rate_per_s,
+                        loading_direction, notes]
   micrographs.csv       lab_id, heat_id, specimen_id, image_path [, image_id, microns_per_px, calibration_source,
                         modality, magnification, etchant, notes]
 A blank microns_per_px is allowed only if src/calibration.py can read the scale from the image itself
@@ -18,9 +19,16 @@ Subcommands
       data/tensile*.csv + data/metadata.csv -> the 3 tables (default data/external/netl_v2/, gitignored), then the
       golden end-to-end test: calibration.py must reproduce every metadata.csv microns_per_px exactly from the raw
       BMP footers, and `validate` must pass.
-  stage-epfl [--downloads DIR] [--dest DIR]
+  stage-epfl [--downloads DIR] [--dest DIR] [--extract]
       Copies mechanical-fig14-15-18.zip / ebsd.zip from ~/Downloads into data/external/epfl/ (gitignored) and lists
-      their contents read-only (nothing is extracted). Missing files are skipped.
+      their contents read-only. --extract also unpacks the .xlsx (-> mechanical/) and the .h5oina EBSD maps
+      (-> ebsd_maps/), with zip-slip checks; the multi-GB EDS .raw cubes are skipped. Missing files are skipped.
+  export-epfl [<out_dir>] [--epfl-dir DIR]
+      Navarre et al., Addit. Manuf. 97 (2025) 104620 (CC BY 4.0): the 8 alloy x heat-treatment conditions whose
+      tensile curves and EBSD map agree in file name, internal specimen label and the paper (EPFL_CLEAN) -> the 3
+      tables (default data/external/epfl_v2/, gitignored), then `validate`. Yield strength is computed here from
+      the raw force-extension curves (0.2 % offset, paper geometry) and flagged as such in ys_definition.
+      Needs openpyxl and h5py (WSL full environment).
 """
 from __future__ import annotations
 
@@ -33,6 +41,7 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -48,7 +57,7 @@ REQUIRED = {"specimens": KEYS,
             "micrographs": KEYS + ["image_path"]}
 OPTIONAL = {"specimens": ["composition_basis", "heat_treatment", "processing_route", "product_form", "notes"] + ELEMENTS,
             "mechanical_tests": ["test_id", "uts_MPa", "elongation_pct", "reduction_area_pct", "ys_definition",
-                                 "strain_rate_per_s", "notes"],
+                                 "strain_rate_per_s", "loading_direction", "notes"],
             "micrographs": ["image_id", "microns_per_px", "calibration_source", "modality", "magnification",
                             "etchant", "notes"]}
 COMP_SUM_MAX = 100.5        # wt% rounding slack
@@ -386,7 +395,34 @@ def export_netl(out_dir: Path, netl_data: Path) -> int:
 
 
 # ---------------------------------------------------------------- stage-epfl
-def stage_epfl(downloads: Path, dest: Path) -> int:
+EPFL_EXTRACT = {"mechanical-fig14-15-18.zip": ("mechanical", {".xlsx"}),
+                "ebsd.zip": ("ebsd_maps", {".h5oina", ".rpl", ".bmp"})}   # .raw EDS cubes (0.3-1.2 GB each) skipped
+
+
+def safe_extract(zpath: Path, dest: Path, exts: set[str]) -> int:
+    """Extract members with these extensions from an untrusted zip: no absolute paths, no '..', no symlinks.
+    Files already present with the right size are kept. Returns the number of matching members."""
+    dest = dest.resolve()
+    n = 0
+    with zipfile.ZipFile(zpath) as z:
+        for i in z.infolist():
+            if i.is_dir() or Path(i.filename).suffix.lower() not in exts:
+                continue
+            if (i.external_attr >> 16) & 0o170000 == 0o120000:
+                raise ValueError(f"{zpath.name}: symlink member refused: {i.filename}")
+            target = (dest / i.filename).resolve()
+            if not target.is_relative_to(dest):
+                raise ValueError(f"{zpath.name}: member escapes the destination: {i.filename}")
+            n += 1
+            if target.is_file() and target.stat().st_size == i.file_size:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(i) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out, 1 << 22)
+    return n
+
+
+def stage_epfl(downloads: Path, dest: Path, extract: bool = False) -> int:
     found = [downloads / n for n in EPFL_ZIPS if (downloads / n).is_file()]
     for n in EPFL_ZIPS:
         if not (downloads / n).is_file():
@@ -400,6 +436,10 @@ def stage_epfl(downloads: Path, dest: Path) -> int:
             shutil.copy2(src, dst)
             print(f"stage-epfl: copied {src.name} -> {dst} ({src.stat().st_size / 1e6:.1f} MB)")
         summarize_zip(dst)
+        if extract and src.name in EPFL_EXTRACT:
+            sub, exts = EPFL_EXTRACT[src.name]
+            n = safe_extract(dst, dest / sub, exts)
+            print(f"stage-epfl: extracted {n} {'/'.join(sorted(exts))} files -> {dest / sub}")
     return 0
 
 
@@ -429,6 +469,221 @@ def summarize_zip(path: Path, n_list: int = 12, n_peek: int = 6):
             print(f"  head {i.filename}: " + " | ".join(h[:160] for h in head))
 
 
+# ---------------------------------------------------------------- export-epfl
+# Facts from Navarre et al., Additive Manufacturing 97 (2025) 104620, doi 10.1016/j.addma.2024.104620 (CC BY 4.0).
+EPFL_CITATION = ("C. Navarre, C. Cayron, M. Buttard, A.M. Jamili, R.E. Loge, Additive Manufacturing 97 (2025) 104620, "
+                 "doi 10.1016/j.addma.2024.104620; data: Mendeley Data doi 10.17632/6ck9wvyp2f.2 (CC BY 4.0)")
+EPFL_A0_MM2 = math.pi / 4 * 2.5 ** 2          # §2.3: ASTM E8-16a specimen 5, Ø 2.5 mm in the gauge length
+EPFL_L0_MM = 10.0                             # §2.3: gauge length = 10 mm extensometer
+EPFL_STRAIN_RATE = 0.001                      # §2.3, s^-1, room temperature
+EPFL_RT_C = 23.0                              # "room temperature" is not given as a number; 23 °C nominal
+EPFL_316L_POWDER = {"C": 0.01, "Cr": 17.60, "Mn": 1.40, "Mo": 2.43, "Ni": 12.88, "Si": 0.51, "N": 0.08, "O": 0.05}
+EPFL_HT = {"AB": "as-built", "A450": "450 C / 180 min, water quench", "A600": "600 C / 60 min, water quench",
+           "A800": "800 C / 10 min, water quench", "A1200": "1200 C / 10 min, water quench"}   # Table 3
+EPFL_DIRECTION = {"V": "V: loading parallel to the build direction", "H": "H: loading perpendicular to the build direction"}
+EPFL_XLSX = Path("mechanical") / "mechanical-fig14-15-18" / "tensile_all_dir_paper.xlsx"
+EPFL_MAPS = Path("ebsd_maps") / "ebsd"
+# (wt% Al, heat treatment) -> raw curve names (sheet headers, stripped) with loading direction, EBSD map, and the
+# map's internal Specimen Label (checked on export). Only conditions where file name, label and paper agree.
+EPFL_CLEAN = {
+    (1.5, "AB"):    {"curves": {"1_5hp25_AB": "H", "1-5p_ABs_1": "V"},
+                     "map": "supplementaryfig4/1_5p_AB.h5oina", "label": "1_5p_AB25"},
+    (1.5, "A800"):  {"curves": {"1_5hp22_800": "H", "1-5p_800s_7": "V"},
+                     "map": "supplementaryfig4/1_5p_800.h5oina", "label": "1_5p_800_22flat"},
+    (1.5, "A1200"): {"curves": {"1-5p_1200s_8": "V"},
+                     "map": "supplementaryfig4/1_5p_1200.h5oina", "label": "1_5p_1200_crack"},
+    (1.8, "A600"):  {"curves": {"1_8p4_600": "V", "2hp9_600": "H"},
+                     "map": "fig4/1_8p600.h5oina", "label": "1-8p450&600"},        # Fig. 4 = Al1.8 furnace series
+    (1.8, "A800"):  {"curves": {"1_8p5_800": "V", "2hp4_800": "H"},
+                     "map": "fig4/1_8p800_zoom_retained.h5oina", "label": "1-8p800"},
+    (1.8, "A1200"): {"curves": {"1_8p6_1200": "V", "2hp5_1200": "H"},
+                     "map": "fig4/1_8p1200.h5oina", "label": "1__8p1200"},
+    (1.2, "AB"):    {"curves": {"1_2p_AB _ 15": "V"},
+                     "map": "fig2/1_2p Site 1 Map Data 1.h5oina", "label": "AB"},
+    (0.0, "AB"):    {"curves": {"316L_5": "V"},
+                     "map": "fig2/316L Site 1 Map Data 3.h5oina", "label": "316L"},
+}
+EPFL_YS_DEFINITION = ("0.2% offset, engineering stress; computed in 08 from the raw force-extension curve with "
+                      "nominal geometry (A0 = 4.909 mm2, L0 = 10 mm) and the fitted elastic slope; NOT a paper-reported "
+                      "value (paper anchors are 6-9% higher)")
+
+
+def epfl_composition(al_wt: float) -> dict[str, float]:
+    """316L powder (Table 1) diluted by al_wt % Al, Fe = balance. Reproduces the paper's Al1 / Al2 blend rows."""
+    comp = {el: round(v * (1 - al_wt / 100), 3) for el, v in EPFL_316L_POWDER.items()}
+    if al_wt:
+        comp["Al"] = al_wt
+    comp["Fe"] = round(100 - sum(comp.values()), 3)
+    return comp
+
+
+def tensile_from_curve(force_n, ext_mm, area_mm2: float = EPFL_A0_MM2, gauge_mm: float = EPFL_L0_MM,
+                       window: tuple[float, float] = (0.15, 0.45)) -> dict:
+    """Engineering 0.2 % offset yield, UTS and elongation from one force-extension curve.
+    The elastic line is fitted between window[0] and window[1] of the maximum stress (before the maximum); its
+    zero-stress intercept removes extensometer seating. The yield point is where the curve crosses the offset line,
+    interpolated linearly between the two bracketing samples."""
+    sig = np.asarray(force_n, float) / area_mm2
+    eps = np.asarray(ext_mm, float) / gauge_mm
+    nan = float("nan")
+    im = int(np.argmax(sig))
+    win = np.flatnonzero((sig[:im] > window[0] * sig[im]) & (sig[:im] < window[1] * sig[im]))
+    out = {"uts_MPa": float(sig[im]), "n_points": int(sig.size), "n_elastic": int(win.size)}
+    if win.size < 10:
+        return out | {"ys_MPa": nan, "E_fit_GPa": nan, "elastic_r2": nan, "elongation_pct": nan}
+    E, c = np.polyfit(eps[win], sig[win], 1)
+    r2 = float(np.corrcoef(eps[win], sig[win])[0, 1] ** 2)
+    eps0 = -c / E
+    d = sig - E * (eps - eps0 - 0.002)                    # > 0 above the offset line
+    after = np.flatnonzero(d[win[-1]:] < 0)
+    ys = nan
+    if after.size:
+        k = win[-1] + after[0]                           # first sample below the line; k-1 is above it
+        t = d[k - 1] / (d[k - 1] - d[k])
+        ys = float(sig[k - 1] + t * (sig[k] - sig[k - 1]))
+    return out | {"ys_MPa": ys, "E_fit_GPa": float(E / 1e3), "elastic_r2": r2,
+                  "elongation_pct": float(100 * (eps[-1] - eps0))}
+
+
+def curve_quality_issue(fit: dict) -> str | None:
+    """Why a computed curve must not be exported (a short reason), or None if its yield strength can be trusted.
+    `fit` is tensile_from_curve()'s dict: ys_MPa, uts_MPa, E_fit_GPa, elastic_r2, n_elastic, elongation_pct, n_points."""
+    ys = fit.get("ys_MPa")
+    if ys is None or not math.isfinite(ys) or ys <= 0:
+        return "invalid or missing 0.2% offset yield strength"
+
+    r2 = fit.get("elastic_r2")
+    if r2 is None or not math.isfinite(r2) or r2 < 0.98:
+        return f"poor elastic fit (R²={r2})"
+
+    uts = fit.get("uts_MPa")
+    if uts is not None and math.isfinite(uts) and ys >= uts:
+        return f"YS ({ys:.1f}) >= UTS ({uts:.1f} MPa)"
+
+    e_gpa = fit.get("E_fit_GPa")
+    if e_gpa is not None and (not math.isfinite(e_gpa) or not (80.0 <= e_gpa <= 250.0)):
+        return f"elastic modulus out of 80-250 GPa range ({e_gpa})"
+
+    return None
+
+
+def read_epfl_curves(xlsx: Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """{curve name: (force N, extensometer mm)} from sheet long_machined_april (4 columns per specimen:
+    Time sec / Force N / Stroke mm / Ext.1 mm; name in row 1, quantity in row 2, unit in row 3)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
+    rows = [list(r) for r in wb["long_machined_april"].iter_rows(values_only=True)]
+    ncol = max(map(len, rows))
+    rows = [r + [None] * (ncol - len(r)) for r in rows]
+    curves = {}
+    for j in range(0, ncol - 3, 4):
+        if rows[0][j] is None:
+            continue
+        head, units = rows[1][j:j + 4], rows[2][j:j + 4]
+        if [str(h).strip() for h in head] != ["Time", "Force", "Stroke", "Ext.1"] or str(units[1]).strip() != "N" \
+                or str(units[3]).strip() != "mm":
+            raise ValueError(f"{xlsx.name}: unexpected columns {head} {units} for {rows[0][j]!r}")
+        data = np.array([[r[j + 1], r[j + 3]] for r in rows[3:]
+                         if isinstance(r[j + 1], (int, float)) and isinstance(r[j + 3], (int, float))], float)
+        curves[str(rows[0][j]).strip()] = (data[:, 0], data[:, 1])
+    return curves
+
+
+def read_h5oina_header(path: Path) -> dict:
+    """Specimen label, square step (µm), cells and phase names from an Oxford Instruments .h5oina EBSD map."""
+    import h5py
+
+    def val(ds):
+        v = ds[()]
+        v = v.tolist() if hasattr(v, "tolist") else v
+        v = v[0] if isinstance(v, list) and len(v) == 1 else v
+        return v.decode("utf-8", "replace") if isinstance(v, bytes) else v
+
+    with h5py.File(path, "r") as f:
+        h = f["1/EBSD/Header"]
+        return {"specimen_label": val(h["Specimen Label"]), "x_step_um": float(val(h["X Step"])),
+                "y_step_um": float(val(h["Y Step"])), "x_cells": int(val(h["X Cells"])), "y_cells": int(val(h["Y Cells"])),
+                "magnification": val(h["Magnification"]),
+                "phases": [val(h[f"Phases/{k}/Phase Name"]) for k in sorted(h["Phases"], key=int)]}
+
+
+def epfl_tables(fits: dict[str, dict], headers: dict[str, dict]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[str]]:
+    """The 3 tables for EPFL_CLEAN from per-curve fits ({curve: tensile_from_curve dict}) and per-map headers
+    ({map path: read_h5oina_header dict}). Returns (specimens, mechanical_tests, micrographs, excluded curve notes).
+    A missing curve/map or a map whose internal label disagrees with EPFL_CLEAN raises ValueError."""
+    spec, mech, micro, excluded = [], [], [], []
+    for (al, ht), cond in EPFL_CLEAN.items():
+        heat = f"EPFL-316L-Al{al:g}" if al else "EPFL-316L"
+        sid = f"{heat}_{ht}"
+        spec.append({"lab_id": "EPFL", "heat_id": heat, "specimen_id": sid, "composition_basis": "nominal",
+                     "heat_treatment": EPFL_HT[ht],
+                     "processing_route": "LPBF (MySint100, 110 W, 1050 mm/s, 60 um hatch, 20 um layers), "
+                                         "316L + Al powder blend",
+                     "product_form": "LPBF bulk; tensile bars machined to ASTM E8 specimen 5",
+                     "notes": "condition-level specimen: each tensile bar is a test row, the EBSD map is a separate "
+                              "X-Y cross-section of the same condition; Al = EDS bulk after LPBF, other elements = "
+                              "316L powder (Table 1) diluted by Al"} | epfl_composition(al))
+        for curve, direction in cond["curves"].items():
+            if curve not in fits:
+                raise ValueError(f"curve {curve!r} not in the tensile file")
+            fit = fits[curve]
+            issue = curve_quality_issue(fit)
+            if issue:
+                excluded.append(f"{curve} ({sid}): {issue}")
+                continue
+            mech.append({"lab_id": "EPFL", "heat_id": heat, "specimen_id": sid,
+                         "test_id": "EPFL-" + re.sub(r"[^A-Za-z0-9]+", "_", curve).strip("_"),
+                         "test_temperature_C": EPFL_RT_C, "yield_strength_MPa": round(fit["ys_MPa"], 1),
+                         "uts_MPa": round(fit["uts_MPa"], 1), "elongation_pct": round(fit["elongation_pct"], 1),
+                         "ys_definition": EPFL_YS_DEFINITION, "strain_rate_per_s": EPFL_STRAIN_RATE,
+                         "loading_direction": EPFL_DIRECTION[direction],
+                         "notes": f"raw curve '{curve}'; E_fit {fit['E_fit_GPa']:.0f} GPa, elastic R2 "
+                                  f"{fit['elastic_r2']:.4f}; UTS engineering (paper reports true UTS); elongation "
+                                  f"= extensometer strain at the last sample; temperature = 'room temperature'"})
+        h = headers.get(cond["map"])
+        if h is None:
+            raise ValueError(f"EBSD map {cond['map']!r} not found")
+        if h["specimen_label"] != cond["label"]:
+            raise ValueError(f"{cond['map']}: internal Specimen Label {h['specimen_label']!r}, expected {cond['label']!r}")
+        if abs(h["x_step_um"] - h["y_step_um"]) > C.ANISOTROPY_TOL * h["x_step_um"]:
+            raise ValueError(f"{cond['map']}: non-square EBSD step {h['x_step_um']} x {h['y_step_um']} um")
+        micro.append({"lab_id": "EPFL", "heat_id": heat, "specimen_id": sid, "image_id": "EPFL-" + Path(cond["map"]).stem,
+                      "image_path": (EPFL_MAPS / cond["map"]).as_posix(), "microns_per_px": h["x_step_um"],
+                      "calibration_source": "h5oina 1/EBSD/Header X Step (1 px = 1 EBSD cell)",
+                      "modality": "EBSD (Oxford Instruments .h5oina)", "magnification": h["magnification"],
+                      "etchant": "", "notes": f"{h['x_cells']}x{h['y_cells']} cells; phases {', '.join(h['phases'])}; "
+                                              f"specimen label '{h['specimen_label']}'"})
+    return pd.DataFrame(spec), pd.DataFrame(mech), pd.DataFrame(micro), excluded
+
+
+def export_epfl(out_dir: Path, epfl_dir: Path) -> int:
+    xlsx = epfl_dir / EPFL_XLSX
+    maps = {cond["map"]: epfl_dir / EPFL_MAPS / cond["map"] for cond in EPFL_CLEAN.values()}
+    missing = [p for p in [xlsx, *maps.values()] if not p.is_file()]
+    if missing:
+        print(f"export-epfl: missing {[str(p) for p in missing]}; run `stage-epfl --extract` first", file=sys.stderr)
+        return 2
+    curves = read_epfl_curves(xlsx)
+    fits = {name: tensile_from_curve(*fd) for name, fd in curves.items()}
+    try:
+        spec, mech, micro, excluded = epfl_tables(fits, {m: read_h5oina_header(p) for m, p in maps.items()})
+    except ValueError as e:
+        print(f"export-epfl: {e}", file=sys.stderr)
+        return 1
+    out_dir.mkdir(parents=True, exist_ok=True)
+    spec.to_csv(out_dir / "specimens.csv", index=False)
+    mech.to_csv(out_dir / "mechanical_tests.csv", index=False)
+    micro.to_csv(out_dir / "micrographs.csv", index=False)
+    (out_dir / "SOURCE.txt").write_text(f"Derived by src/08_multilab_ingest.py export-epfl from {EPFL_CITATION}.\n"
+                                        "Yield strengths are computed from the raw curves, not taken from the paper.\n",
+                                        encoding="utf-8")
+    print(f"export-epfl: wrote {out_dir}: {len(spec)} specimens, {len(mech)} tests, {len(micro)} EBSD maps "
+          f"({len(curves)} curves in the file, {sum(len(c['curves']) for c in EPFL_CLEAN.values())} in clean conditions)")
+    for x in excluded:
+        print(f"  excluded by curve_quality_issue: {x}")
+    return validate(out_dir, image_root=epfl_dir)
+
+
 # ---------------------------------------------------------------- CLI
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=__doc__.split("\n\n", 1)[1],
@@ -445,12 +700,19 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("stage-epfl", help="copy EPFL zips from Downloads into data/external/epfl/ and list them")
     s.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
     s.add_argument("--dest", type=Path, default=ROOT / "data" / "external" / "epfl")
+    s.add_argument("--extract", action="store_true", help="also unpack the .xlsx and .h5oina files (zip-slip checked)")
+    x = sub.add_parser("export-epfl", help="EPFL clean conditions -> 3 tables (computed YS), then validate")
+    x.add_argument("out_dir", type=Path, nargs="?", default=ROOT / "data" / "external" / "epfl_v2")
+    x.add_argument("--epfl-dir", type=Path, default=ROOT / "data" / "external" / "epfl",
+                   help="folder with mechanical/ and ebsd_maps/ (from stage-epfl --extract)")
     a = ap.parse_args(argv)
     if a.cmd == "validate":
         return validate(a.dataset_dir, a.image_root, a.cross_check)
     if a.cmd == "export-netl":
         return export_netl(a.out_dir, a.netl_data)
-    return stage_epfl(a.downloads, a.dest)
+    if a.cmd == "export-epfl":
+        return export_epfl(a.out_dir, a.epfl_dir)
+    return stage_epfl(a.downloads, a.dest, a.extract)
 
 
 if __name__ == "__main__":
