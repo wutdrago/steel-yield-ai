@@ -34,6 +34,30 @@ The pass criteria were fixed before B1 was run. The image model had to beat tabu
 
 ---
 
+## v2 Benchmark: Multi-Paper Processing & Generalization
+
+> **Have a steel dataset?** Paired composition + processing + yield strength + calibrated micrographs from one alloy family are exactly what this benchmark is missing. See [`CONTRIBUTING_DATA.md`](CONTRIBUTING_DATA.md) (no reformatting needed).
+
+v2 asks whether *processing* information generalizes across independent studies. Data: [`steel_pp_v1`](https://doi.org/10.5281/zenodo.24231683) (literature-extracted, CC BY 4.0, not redistributed here), `broad_base` cohort = **1,482 measured base-metal yield strengths from 313 papers**. Validation: 10-fold cross-validation **grouped by paper** (every paper is held out whole), 5 seeds, the same fixed XGBoost parameters as v1. Metric: macro per-paper MAE (each paper weighted equally).
+
+| Features (cumulative) | Macro MAE (MPa) | R² | Paired test (per paper) |
+|---|---|---|---|
+| predict the training mean | 343 | −0.01 | — |
+| composition + test temperature | 272.0 | 0.26 | — |
+| + physics descriptors (CE, Mₛ, Schaeffler Cr/Ni eq.) | 265.6 | 0.27 | — |
+| + parsed heat treatment | 251.6 | 0.39 | p = 0.0005 vs composition |
+| **+ rolling / forging / cold-work / coiling (TMP)** | **239.6** | **0.44** | **Holm p = 0.0028** vs heat treatment |
+
+Processing features cut the error by **32 MPa** over composition + temperature alone. Other findings:
+
+- **The paper-leakage mirage.** A naive random row split puts 93–96 % of test rows in papers already seen in training and fakes the MAE down to 133 / 149 MPa (strict / broad cohort), against 263 / 250 MPa with paper grouping: a 100–130 MPa illusion.
+- **Generalization gap.** Trained on the whole literature set, the model fails zero-shot transfer to the DOE NETL 9 % Cr heats (MAE 171–246 MPa vs 62 MPa for the NETL-only v1 model). Only 11 of the 313 papers (47 rows) cover 7–13 % Cr steels. Neither steel-family specialist models nor family-stratified (Mondrian) conformal intervals fix this: 90 % intervals stay ~1,000 MPa wide because the spread is *within* families. **Paired within-family lab data is the missing ingredient.**
+- **Pre-registered physics test: negative.** Seven metallurgical descriptors (incl. a Pickering-style solid-solution sum) were fixed in advance and tested on 4 literature and 4 NETL settings with Holm correction and a random-feature control: **0 of 8 significant** after correction.
+
+Full reports: [`reports/v2_tabular_benchmark.md`](reports/v2_tabular_benchmark.md) (Milestone 1: cohorts, anomaly audit, leakage contrast, NETL transfer) and [`reports/v2_milestone15.md`](reports/v2_milestone15.md) (Milestone 1.5: TMP parsing, families, Mondrian intervals, pre-registered physics). Code: [`src/06_v2_tabular_benchmark.py`](src/06_v2_tabular_benchmark.py), [`src/07_v2_tmp_family_physics.py`](src/07_v2_tmp_family_physics.py) (both run with `steel_pp_v1` in `data/external/`).
+
+---
+
 ## Pipeline
 
 ```mermaid
@@ -188,11 +212,15 @@ With the Windows + WSL split: run 01 and 05 on Windows. Push inputs with `wsl -d
 
 ```
 src/01_preprocess.py … 05_make_report.py, predict.py
+src/06_v2_tabular_benchmark.py      v2 Milestone 1: paper-grouped literature benchmark + NETL transfer
+src/07_v2_tmp_family_physics.py     v2 Milestone 1.5: processing (TMP) features, families, pre-registered physics
 app.py                              Streamlit web UI (reuses src/predict.py)
 examples/example_9cr_alloy.json     hypothetical composition for the Quickstart
 models/xgb_{all_32,low_mag}_tabular{.json,_card.json}   shipped models (rest of models/ is regenerated)
 reports/master_comparison.{csv,md}  every approach x view, with tests and controls
 reports/figures/                    figures used in this README
+reports/v2_*.md                     v2 benchmark reports (Milestones 1 and 1.5)
+CONTRIBUTING_DATA.md                how to share a steel dataset with the benchmark
 data/metadata.csv, grain_features.csv, heat_grain_features.csv   derived tables (raw data not included)
 CLAUDE.md                           detailed engineering log: rules, data facts, decisions, audits
 sync_to_wsl.sh, pull_from_wsl.sh    Windows <-> WSL helpers
@@ -210,6 +238,7 @@ sync_to_wsl.sh, pull_from_wsl.sh    Windows <-> WSL helpers
 
 - **Dataset:** Rozman, K. A., Doğan, Ö. N., Chinn, R., Jablonski, P. D., Detrois, M., Gao, M. C. *Dataset for machine learning of microstructures for 9% Cr steels.* Data in Brief 45, 108714 (2022). doi:[10.1016/j.dib.2022.108714](https://doi.org/10.1016/j.dib.2022.108714) · [PMC9679698](https://pmc.ncbi.nlm.nih.gov/articles/PMC9679698/) · data: [NETL EDX](https://edx.netl.doe.gov/dataset/machine-learning-microstructures-9crsteel-data-in-brief)
 - **Companion study:** Pei, Z. et al. *Machine-Learning Microstructure for Inverse Material Design.* Advanced Science 8, 2101207 (2021). doi:[10.1002/advs.202101207](https://doi.org/10.1002/advs.202101207) · [PMC8655171](https://pmc.ncbi.nlm.nih.gov/articles/PMC8655171/)
+- **v2 literature data:** `steel_pp_v1`, steel process–property dataset with per-value provenance (CC BY 4.0), doi:[10.5281/zenodo.24231683](https://doi.org/10.5281/zenodo.24231683); every value traces to a CC BY 4.0 article listed in its `sources.csv`.
 - **Pretrained backbone:** NASA [`pretrained-microscopy-models`](https://github.com/nasa/pretrained-microscopy-models) (MicroNet). Stuckner, J., Harder, B., Smith, T. M. *Microstructure segmentation with deep learning encoders pre-trained on a large microscopy dataset.* npj Computational Materials (2022).
 - XGBoost, scikit-image, OpenCV, PyTorch / torchvision, scikit-learn, SciPy.
 

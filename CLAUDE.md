@@ -131,6 +131,14 @@ End-to-end multimodal PyTorch model:
   - Smoke test: `streamlit.testing.v1.AppTest` (model switch, presets, out-of-range, blanks); `.claude/launch.json` holds the preview config.
 - `src/05_make_report.py` (Windows): `reports/master_comparison.{csv,md}` and `reports/figures/*` (each < 1 MB, asserted) from the saved 03/04 outputs.
 
+## v2 Milestone 1 facts (06, 2026-12-15)
+- Data: `data/external/steel_pp_v1/` (literature-extracted YS with per-value provenance, CC BY 4.0, Zenodo doi 10.5281/zenodo.24231683) and `data/external/steelbench/` (aux training rows only). Gitignored, never redistributed; synced one way to WSL. Outputs in `models/v2/` (WSL, gitignored) and `reports/v2_tabular_benchmark.md`.
+- Cohorts: YS, `measured_this_work`, `parsed_ok`, `specimen_type == "base"`, `ht_status == explicit`. `strict_base` 690 rows / 161 papers (no printed means); `broad_base` 1482 rows / 313 papers (+ printed means, one row per state, only for states without replicates). 11 rows with YS >= UTS are dropped and logged.
+- **Leakage rules (v2):** split ONLY by paper: `GroupKFold(10, shuffle)` grouped by `source_id`, 5 seeds, v1's fixed XGBoost params, every fold asserts disjoint papers. Features are pure row-level functions of the state's own text (asserted). Composition stays NaN (no imputer). Aux data only in training folds. UTS/target never features. NETL heat ids must not appear in steel_pp text (0 hits). NETL is evaluated leave-one-heat-out only.
+- Results (macro per-paper MAE, broad): predict-mean 343 -> composition + T 272 -> + physics 266 -> + heat treatment 252 (R2 0.39; vs comp-only p 0.0005). A random row split puts 93-96% of test rows in seen papers and fakes MAE 133 / 149 MPa (strict / broad) vs 263 / 250 grouped.
+- Conformal 90% (paper-level calibration): coverage ~0.89-0.90, median width 1156 (strict) / 998 (broad) MPa.
+- NETL transfer: zero-shot from steel_pp MAE 171-246 MPa (vs v1 NETL-only 62.1). Only 11 broad papers (47 rows) have 7-13% Cr. Joint training with that subset roughly ties the NETL-only model; the physics-descriptor gain on NETL was exploratory and is NOT confirmed under Holm correction (see 1.5).
+
 ## v2 Milestone 1.5 facts (07, 2026-12-15)
 - `07_v2_tmp_family_physics.py` imports 06 (and 03) unchanged via `importlib` and asserts it reproduces them exactly (06 `comp_physics_ht` MAE + conformal widths; 03 NETL baselines 62.0752 / 35.6644 / 70.8132 / 31.6424). Needs 06's `models/v2/ablation_metrics.csv`, `conformal.csv`, `netl_joint_summary.csv` in WSL (full mode only). Runtime ~2.5 min; `V2_SMOKE=1` = 2-seed shakeout.
   - Modules loaded by file path are not importable in joblib's loky workers: 07 calls `cloudpickle.register_pickle_by_value(m06/m03)` (standalone `cloudpickle`; this joblib has no `joblib.externals.cloudpickle`).
