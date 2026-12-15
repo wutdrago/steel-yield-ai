@@ -14,6 +14,8 @@ src/02_extract_grains.py# Stage 1: grain metrics per image -> table
 src/03_train_xgb.py     # Stage 2: XGBoost on grain metrics + tabular (Approach A)
 src/04_train_fusion.py  # Approach B, stage B1: frozen MicroNet embeddings + controls (B2 skipped, see below)
 src/05_make_report.py   # Phase 5: master comparison CSV/MD/PNG -> reports/ (runs on Windows)
+src/06_v2_tabular_benchmark.py  # v2 Milestone 1 (WSL): steel_pp_v1 paper-grouped benchmark -> reports/v2_tabular_benchmark.md
+src/07_v2_tmp_family_physics.py # v2 Milestone 1.5 (WSL): TMP features, families + Mondrian, pre-registered physics -> reports/v2_milestone15.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
 app.py                  # Streamlit web UI (Windows .venv): imports src/predict.py, no ML logic of its own
 models/                 # saved model artifacts (gitignored; xgb_*_card.json = model cards for predict.py)
@@ -128,6 +130,17 @@ End-to-end multimodal PyTorch model:
   - Composition fields are `text_input`, not `number_input`: a cleared `number_input` falls back to 0.0, which would turn "missing" B/N/O (the HR-family flag) into 0 wt%. Text also accepts `<0.01` via `wt_pct`.
   - Smoke test: `streamlit.testing.v1.AppTest` (model switch, presets, out-of-range, blanks); `.claude/launch.json` holds the preview config.
 - `src/05_make_report.py` (Windows): `reports/master_comparison.{csv,md}` and `reports/figures/*` (each < 1 MB, asserted) from the saved 03/04 outputs.
+
+## v2 Milestone 1.5 facts (07, 2026-12-15)
+- `07_v2_tmp_family_physics.py` imports 06 (and 03) unchanged via `importlib` and asserts it reproduces them exactly (06 `comp_physics_ht` MAE + conformal widths; 03 NETL baselines 62.0752 / 35.6644 / 70.8132 / 31.6424). Needs 06's `models/v2/ablation_metrics.csv`, `conformal.csv`, `netl_joint_summary.csv` in WSL (full mode only). Runtime ~2.5 min; `V2_SMOKE=1` = 2-seed shakeout.
+  - Modules loaded by file path are not importable in joblib's loky workers: 07 calls `cloudpickle.register_pickle_by_value(m06/m03)` (standalone `cloudpickle`; this joblib has no `joblib.externals.cloudpickle`).
+- **TMP parsing** reads `processing_route` then `heat_treatment` in time order. `is_cold_worked` = cold work *retained* (no later austenitise/solution/intercritical/quench/CAL/CGL/anneal >= 600 C, or keyword-less soak >= 600 C with a hold time). `is_forged` = forging was the last hot deformation. Finish/coiling T are read designation -> HT -> route. Audit: `models/v2/m15_tmp_parse_audit.csv`.
+  - Result: +TMP improves both cohorts (macro per-paper MAE strict 267.3 -> 250.0, p 0.0045; broad 251.6 -> 239.6, p 0.0014).
+- **`assign_family()`** (user-written rules, composition only, `np.select` first match): austenitic (Cr >= 10.5 and Ni >= 6 or Ni_eq >= 0.6 Cr_eq) > tool/maraging (Ni >= 8 & C < 0.1, or C >= 0.3 & Cr+Mo+W+V >= 5) > ferritic_martensitic_cr (Cr >= 7) > ahss_mn_si (Mn >= 3, or Mn >= 1.5 & Si+Al >= 1) > carbon_low_alloy. High-C martensitic stainless (e.g. 420) lands in tool/maraging.
+  - Broad papers: carbon 171, Mn/Si 86, austenitic 34, Cr 19, tool/maraging 6. The Cr family is below both the 25-paper specialist bar and the 20-paper Mondrian bar.
+  - Specialists: no significant gain (pooled -5.1 MPa, p 0.058). Mondrian moves width between families but does not shrink it (strict 1069 global -> 1082; broad 963 -> 993 MPa); the ~1000 MPa width is within-family spread. tool/maraging (3-6 papers) is covered only ~55%.
+- **Pre-registered physics_7** (8 Wilcoxon tests, Holm): 0 significant. Best: NETL all_32 -12.3 MPa (p 0.007, Holm 0.055), steel_pp broad comp-only -7.0 (p 0.015, Holm 0.108). With HT+TMP present the gain shrinks to +1.2 / -3.1 MPa. Random-combination controls never help (7/8 settings: physics beats all 10, but p floor 0.09). M1's uncorrected NETL physics gain is therefore not confirmed.
+  - `solid_solution_MPa` uses 5544 MPa/wt% on total C+N, so ρ = 0.94 with C. The coefficient table is unverified against Pickering's text; W/V/Co/Nb values are assumptions.
 
 ## Git / GitHub (Phase 6, 2026-12-14)
 - Local repo on `main` with MIT `LICENSE` and a portfolio `README.md`. Not pushed yet; pushing is the user's call.
