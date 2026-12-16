@@ -48,8 +48,10 @@ including a calibration audit that refuses a resampled public copy of a microgra
 \section{Introduction}
 
 Yield strength is the property most steel design rules start from, and it depends on composition, processing history
-and microstructure together. Data-driven models promise to rank candidate alloys before they are cast, and many
-report mean absolute errors of a few tens of MPa. % TODO(author): cite representative reported errors.
+and microstructure together. Data-driven models promise to rank candidate alloys before they are cast, and
+benchmarks report mean absolute errors under 100~MPa~\citep{dunn2020matbench}.
+% Matbench leaderboard, matbench_v0.1_matbench_steels (checked 2026-12-15): AMMExpress v2020 (Automatminer) mean MAE
+% 97.4929, RF-SCM/Magpie 103.5125, Dummy 229.7445. CHECK the value printed in Dunn et al. itself (paper not readable here).
 
 Within one laboratory we reproduce that picture. On the DOE NETL 9\% Cr dataset~\citep{rozman2022netl}, a
 composition-and-temperature XGBoost model~\citep{chen2016xgboost} validated leave-one-heat-out reaches 62.1~MPa over

@@ -204,6 +204,13 @@ def table_row(label: str) -> str:
     return rows[0]
 
 
+# numbers quoted from the literature, not from our reports: the excerpt must be followed (same sentence) by a citation
+# of `bibkey`, and `bibkey` must exist in references.bib. (tex excerpt, bibkey)
+EXTERNAL: list[tuple[str, str]] = [
+    ("mean absolute errors under 100~MPa", "dunn2020matbench"),
+]
+
+
 # numbers the text derives from report values: (excerpt of main.tex, value, function of the parsed figure numbers)
 DERIVED: list[tuple[str, str]] = [
     ("differences of 100.41 and\n129.69~MPa", "row-level gaps"),
@@ -301,10 +308,22 @@ def test_derived_numbers_match_the_reports(figs):
         assert ex in body(), ex
 
 
+@pytest.mark.parametrize("excerpt, bibkey", EXTERNAL, ids=[e[1] for e in EXTERNAL])
+def test_literature_numbers_are_cited(excerpt, bibkey):
+    text = body()
+    assert text.count(excerpt) == 1, f"literature excerpt not found once in main.tex: {excerpt!r}"
+    sentence_rest = text[text.index(excerpt) + len(excerpt):].split(".", 1)[0]
+    assert re.search(rf"\\cite[pt]?\{{[^}}]*\b{re.escape(bibkey)}\b", sentence_rest), \
+        f"{excerpt!r} is not cited with {bibkey} in the same sentence"
+    bib = (ROOT / "paper" / "references.bib").read_text(encoding="utf-8")
+    assert re.search(rf"@\w+\{{{re.escape(bibkey)},", bib), f"{bibkey} missing from references.bib"
+
+
 def test_every_number_in_the_body_is_covered_by_a_claim():
     text = body()
     covered = bytearray(len(text))
-    for ex in [c[0] for c in CLAIMS] + [d[0] for d in DERIVED] + [table_row(r[0]) for r in ROUNDED]:
+    for ex in ([c[0] for c in CLAIMS] + [d[0] for d in DERIVED] + [table_row(r[0]) for r in ROUNDED]
+               + [e[0] for e in EXTERNAL]):
         start = 0
         while (i := text.find(ex, start)) != -1:
             covered[i:i + len(ex)] = b"\x01" * len(ex)
