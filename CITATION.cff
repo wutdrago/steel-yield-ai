@@ -3,18 +3,22 @@ message: "If you use this software, benchmark, or audit findings, please cite it
 type: software
 title: "steel-yield-ai: 9% Cr Steel Yield-Strength Predictor and Multimodal Microscopy Benchmark"
 abstract: >-
-  Leakage-controlled machine-learning benchmark, CLI predictor, and interactive Streamlit
-  web application for predicting 9% Cr steel yield strength on the DOE NETL
-  dataset (837 SEM micrographs, 32 heats, 250 tensile tests). Audits
-  magnification scale splits, missingness-as-family flags, heat-fingerprint
-  overfitting, and SEM brightness/contrast leakage in frozen deep vision
-  embeddings.
+  Leakage-controlled benchmark of steel yield-strength prediction across papers
+  and laboratories, with the code, reports and paper-number tests behind the
+  accompanying preprint. Holds out whole sources: 1,482 literature yield
+  strengths from 313 papers (paper-grouped cross-validation), the DOE NETL
+  9% Cr dataset (32 heats, 250 tensile rows, 837 SEM micrographs) and EPFL
+  LPBF 316L-Al alloys (leave-one-heat-out). Heat-treatment and
+  thermomechanical-processing text lowers macro per-paper MAE from 272 to
+  239.6 MPa, while CALPHAD equilibrium phase fractions, frozen physical-scale
+  DINOv2 embeddings and gated attention MIL show no significant gain after
+  Holm correction, and image embeddings identify the source laboratory.
+  Includes a multi-lab ingest pipeline with fail-loud pixel-size calibration,
+  a tensile-curve quality gate, an image-geometry audit, a CLI predictor, a
+  Streamlit web app and an offline Docker image.
 authors:
-  - name: "wutdrago"
-  # To publish under your real name instead, replace the line above with:
-  # - family-names: "YourLastName"
-  #   given-names: "YourFirstName"
-  #   orcid: "https://orcid.org/0000-0000-0000-0000"
+  - family-names: "Vidal"
+    given-names: "Raul G."
 version: "2.0.0"
 doi: "10.5281/zenodo.25216180"
 date-released: "2026-12-16"
