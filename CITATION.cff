@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, benchmark, or audit findings, please cite it as below."
 type: software
-title: "steel-yield-ai: 9% Cr Steel Yield-Strength Predictor and Multimodal Microscopy Benchmark"
+title: "steel-yield-ai: Leakage-Controlled Steel Yield-Strength Benchmark and Multi-Laboratory Pipeline"
 abstract: >-
   Leakage-controlled benchmark of steel yield-strength prediction across papers
   and laboratories, with the code, reports and paper-number tests behind the
@@ -19,7 +19,7 @@ abstract: >-
 authors:
   - family-names: "Vidal"
     given-names: "Raul G."
-version: "2.0.0"
+version: "2.0.1"
 doi: "10.5281/zenodo.25216180"
 date-released: "2026-12-16"
 license: MIT
