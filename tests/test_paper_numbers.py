@@ -87,12 +87,12 @@ CLAIMS: list[tuple[str, str, str]] = [
     # section 3
     ("across 313 papers", T, "(1482 rows, 313 papers)"),
     ("GroupKFold(10, shuffle) over seeds\n[0, 1, 2, 3, 4]", T, "GroupKFold(10, shuffle) grouped by `source_id` (paper), seeds [0, 1, 2, 3, 4]"),
-    ("predict-mean 343 -> composition + T 272\n-> + physics 266 -> + heat treatment 252", T,
+    ("predict-mean 343 $\\to$ composition + T 272\n$\\to$ + physics 266 $\\to$ + heat treatment 252", T,
      "predict-mean 343 -> composition + T 272 -> + physics 266 -> + heat treatment 252"),
-    ("from 251.6 ->\n239.6 MPa", M15, "macro per-paper MAE 251.6 -> 239.6 MPa"),
+    ("from 251.6 $\\to$\n239.6 MPa", M15, "macro per-paper MAE 251.6 -> 239.6 MPa"),
     ("-20.3 MPa (Wilcoxon p = 0.0005)", T, "-20.3 MPa (Wilcoxon p = 0.0005)"),
     ("186/313 papers (Holm-adjusted $p$ 0.0028)", M15, "| 313 | -12.0443 | 186 | 127 | 0.0014 | 0.0028 |"),
-    ("267.3 -> 250.0 MPa (p = 0.0045)", M15, "macro per-paper MAE 267.3 -> 250.0 MPa (row MAE 262.9 -> 242.5, RMSE 349.5 -> 322.4, R2 0.289 -> 0.395); 92/161 papers better, Wilcoxon p = 0.0045"),
+    ("267.3 $\\to$ 250.0 MPa (p = 0.0045)", M15, "macro per-paper MAE 267.3 -> 250.0 MPa (row MAE 262.9 -> 242.5, RMSE 349.5 -> 322.4, R2 0.289 -> 0.395); 92/161 papers better, Wilcoxon p = 0.0045"),
     ("Broad cohort (1,482 rows, 313 papers)", T, "(1482 rows, 313 papers)"),
     ("10-fold CV, 5 seeds", CL, "`GroupKFold(10, shuffle)` grouped by `source_id`, 5 seeds"),
     ("342.55 & -0.01 & 342.98", T, "| mean_baseline | 1482 | 313 | 342.55 | 1.48 | 421.01 | -0.01 | 342.98 |"),
@@ -115,7 +115,7 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("(6 papers)", M15, "high_alloy_tool_maraging 1003 MPa (cov 0.57, 6 papers)"),
     ("ALL\\_ELIGIBLE -5.1 MPa\nmacro vs global, p = 0.058", M15, "ALL_ELIGIBLE -5.1 MPa macro vs global (p = 0.058"),
     ("Split-conformal 90\\% intervals", T, "Conformal 90%"),
-    ("median width 998 (Milestone 1) -> 963 (global, +TMP) -> 993 MPa (Mondrian),\ncoverage 0.892 / 0.893 / 0.891",
+    ("median width 998 (Milestone 1) $\\to$ 963 (global, +TMP) $\\to$ 993 MPa (Mondrian),\ncoverage 0.892 / 0.893 / 0.891",
      M15, "median width 998 (Milestone 1) -> 963 (global, +TMP) -> 993 MPa (Mondrian), coverage 0.892 / 0.893 / 0.891"),
     ("range from 966 to 1140~MPa", M15, "ahss_mn_si 966 MPa (cov 0.90, 86 papers); ferritic_martensitic_cr 969 MPa (cov 0.97, 19 papers); austenitic_stainless 1140 MPa"),
     ("covered only 0.57 of the time", M15, "high_alloy_tool_maraging 1003 MPa (cov 0.57, 6 papers)"),
@@ -157,12 +157,7 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("also improves by -2.9 MPa", VIS, "shuffled-embedding control mean -2.9 MPa"),
     ("0.33 (image) / 0.43 (heat), from 0.58 / 0.64", VIS, "0.33 (image) / 0.43 (heat); v1 B1 stretch had 0.58 / 0.64"),
     ("normalised entropy $\\geq$ 0.998", CL, "normalised entropy >= 0.998"),
-    ("(26 heats in total) gives a macro MAE of 91.993 for the tabular\nbase, 88.127 with mean pooling and 97.944", MIL,
-     "           LOHO   all     26   232      91.993      88.127      97.944"),
-    ("(base 68.607, mean pool 59.786, attention 58.009)", MIL,
-     "           LOHO  NETL     22   221      68.607      59.786      58.009"),
-    ("(base 220.612, mean pool\n243.999, attention 317.589)", MIL,
-     "           LOHO  EPFL      4    11     220.612     243.999     317.589"),
+    ("(26 heats in total)", MIL, "           LOHO   all     26   232"),
     ("balanced accuracy 1.000. In these data", MIL, "lab_probe_bal_acc (LOHO, mean-pool PCs) pooled      30      NaN        1.000"),
     ("0.50\\umpx{} is the only scale", CL, "**0.50 is the only shared target:**"),
     ("needs\n1.64x upsampling at 0.25\\umpx", CL, "needs 1.64x at 0.25 -> refused"),
@@ -202,6 +197,18 @@ def table_row(label: str) -> str:
     rows = re.findall(rf"^\s*({re.escape(label)}\s*&[^\n]*?)\s*\\\\", body(), re.M)
     assert len(rows) == 1, f"expected one table row starting {label!r}, found {rows}"
     return rows[0]
+
+
+# prose that prints report values rounded to `nd` decimals: every number in the tex excerpt must equal a number on
+# the quoted source line rounded to that precision. (tex excerpt, source, source excerpt, nd)
+ROUNDED_PROSE: list[tuple[str, str, str, int]] = [
+    ("gives a macro MAE of 92.0~MPa for the tabular\nbase, 88.1 with mean pooling and 97.9", MIL,
+     "           LOHO   all     26   232      91.993      88.127      97.944", 1),
+    ("(base 68.6, mean pool 59.8, attention 58.0~MPa)", MIL,
+     "           LOHO  NETL     22   221      68.607      59.786      58.009", 1),
+    ("(base 220.6, mean pool\n244.0, attention 317.6~MPa)", MIL,
+     "           LOHO  EPFL      4    11     220.612     243.999     317.589", 1),
+]
 
 
 # numbers quoted from the literature, not from our reports: the excerpt must be followed (same sentence) by a citation
@@ -308,6 +315,18 @@ def test_derived_numbers_match_the_reports(figs):
         assert ex in body(), ex
 
 
+@pytest.mark.parametrize("tex, src, src_ex, nd", ROUNDED_PROSE, ids=[r[0][:40] for r in ROUNDED_PROSE])
+def test_rounded_prose_matches_the_reports(tex, src, src_ex, nd):
+    assert tex in body(), f"excerpt not in main.tex: {tex!r}"
+    src_text = (ROOT / src).read_text(encoding="utf-8")
+    assert src_ex in src_text, f"excerpt no longer in {src} (benchmark re-run? update the paper): {src_ex!r}"
+    line = next(ln for ln in src_text.splitlines() if src_ex.strip() in ln)
+    allowed = {f"{float(x):.{nd}f}" for x in numbers_in(line)}
+    tex_nums = numbers_in(scannable(tex))
+    assert tex_nums and all(n in allowed for n in tex_nums), \
+        f"{tex!r}: {tex_nums} not all in {src} line rounded to {nd} d.p. {sorted(allowed)}"
+
+
 @pytest.mark.parametrize("excerpt, bibkey", EXTERNAL, ids=[e[1] for e in EXTERNAL])
 def test_literature_numbers_are_cited(excerpt, bibkey):
     text = body()
@@ -323,7 +342,7 @@ def test_every_number_in_the_body_is_covered_by_a_claim():
     text = body()
     covered = bytearray(len(text))
     for ex in ([c[0] for c in CLAIMS] + [d[0] for d in DERIVED] + [table_row(r[0]) for r in ROUNDED]
-               + [e[0] for e in EXTERNAL]):
+               + [e[0] for e in EXTERNAL] + [r[0] for r in ROUNDED_PROSE]):
         start = 0
         while (i := text.find(ex, start)) != -1:
             covered[i:i + len(ex)] = b"\x01" * len(ex)

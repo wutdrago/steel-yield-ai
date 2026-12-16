@@ -1,11 +1,15 @@
 % Preprint source. Every number in the body is quoted from a committed file (reports/*.md, CLAUDE.md) and checked
 % by tests/test_paper_numbers.py; identifiers in \texttt{} and the preamble are not scanned.
 \documentclass[11pt]{article}
-\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[a4paper,margin=0.9in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{lmodern}
 \usepackage{amsmath}
+\usepackage{libertine}
+\usepackage[libertine]{newtxmath}
+\usepackage{microtype}
+\usepackage[section]{placeins}
+\usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage[numbers,sort&compress]{natbib}
@@ -19,10 +23,18 @@
 \newcommand{\umpx}{\,\textmu{}m/px}
 \newcommand{\mmsq}{mm\textsuperscript{2}}
 
-\title{Leakage-controlled benchmarking of steel yield-strength prediction across papers and laboratories:\\
-processing text helps, equilibrium thermodynamics and frozen vision features do not}
-% TODO(author): fill in name, affiliation and e-mail.
-\author{[Your Name], [Affiliation]\\ \texttt{[e-mail]}}
+% layout: a little more leading, block paragraphs, compact lists and a smaller bibliography
+\linespread{1.12}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=2pt, topsep=3pt}
+\renewcommand{\bibfont}{\small}
+\setlength{\bibsep}{2pt}
+
+\title{\Large Leakage-controlled benchmarking of steel yield-strength prediction\\
+across papers and laboratories: processing text helps,\\
+equilibrium thermodynamics and frozen vision features do not}
+\author{Raul G. Vidal\\ California State Polytechnic University, Pomona\\ \texttt{rgvidal@cpp.edu}}
 \date{\today}
 
 \begin{document}
@@ -78,11 +90,15 @@ questions:
   \item \textbf{Data quality across laboratories.} Can calibration, tensile-curve and image-geometry problems be
         caught automatically before training?
 \end{enumerate}
-Our contributions are a source-grouped benchmark with a like-for-like measurement of how much a random row split
-overstates accuracy; evidence that processing text carries signal on unseen papers, reported with its conformal
-uncertainty; controlled negative results for CALPHAD features, physical-scale DINOv2 embeddings and gated attention
-pooling, with the power of each test stated; and a multi-laboratory ingest pipeline that rejects data it cannot
-calibrate or validate.
+Our contributions are:
+\begin{itemize}
+  \item a source-grouped benchmark with a like-for-like measurement of how much a random row split overstates
+        accuracy;
+  \item evidence that processing text carries signal on unseen papers, reported with its conformal uncertainty;
+  \item controlled negative results for CALPHAD features, physical-scale DINOv2 embeddings and gated attention
+        pooling, with the power of each test stated;
+  \item a multi-laboratory ingest pipeline that rejects data it cannot calibrate or validate.
+\end{itemize}
 
 % =====================================================================================================================
 \section{Multi-laboratory schema, calibration and automated data audits}
@@ -145,7 +161,7 @@ stretch by 1.078 restores $+0.002$, and a squash by 0.928 gives $-0.112$, the ex
 (Fig.~\ref{fig:uhcs}). Because the horizontal scale bar cannot calibrate non-square pixels, the copy is refused and
 the loader accepts only full-size original frames.
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=0.62\linewidth]{fig3_uhcs_audit}
   \caption{Carbide isotropy audit of a third-party copy of UHCSDB. Bars: mean log aspect ratio of spheroidite
@@ -153,11 +169,12 @@ the loader accepts only full-size original frames.
   \label{fig:uhcs}
 \end{figure}
 
+\FloatBarrier
 \subsection{Offline quality control}
 Prediction and micrograph QC ship as a CPU-only container image that needs no network access, so laboratories with
 confidential data can run them with networking disabled and their data mounted read-only.
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig4_multilab_pipeline}
   \caption{Ingest and evaluation pipeline. Lab bundles are mapped to three tables, calibrated or rejected, cut into
@@ -175,13 +192,13 @@ confidential data can run them with networking disabled and their data mounted r
 disjoint. We report row MAE (pooled over rows) and macro per-paper MAE (each paper weighted equally); the two are
 never mixed in one comparison.
 
-\textbf{Feature ladder.} On the broad cohort, macro per-paper MAE falls from predict-mean 343 -> composition + T 272
--> + physics 266 -> + heat treatment 252, and the thermomechanical-processing (TMP) descriptors take it from 251.6 ->
+\textbf{Feature ladder.} On the broad cohort, macro per-paper MAE falls from predict-mean 343 $\to$ composition + T 272
+$\to$ + physics 266 $\to$ + heat treatment 252, and the thermomechanical-processing (TMP) descriptors take it from 251.6 $\to$
 239.6 MPa (Table~\ref{tab:ladder}, Fig.~\ref{fig:ladder}). Heat-treatment features improve on composition only by
 -20.3 MPa (Wilcoxon p = 0.0005). TMP improves on heat treatment in 186/313 papers (Holm-adjusted $p$ 0.0028); on the
-strict cohort the macro MAE moves 267.3 -> 250.0 MPa (p = 0.0045).
+strict cohort the macro MAE moves 267.3 $\to$ 250.0 MPa (p = 0.0045).
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{Broad cohort (1,482 rows, 313 papers), paper-grouped 10-fold CV, 5 seeds. The random row split uses the
   same features as ``+ heat treatment'' and is shown only as a contrast.}
@@ -201,7 +218,7 @@ strict cohort the macro MAE moves 267.3 -> 250.0 MPa (p = 0.0045).
   \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig1_leakage_ladder}
   \caption{Macro per-paper MAE on the broad cohort as feature blocks are added, and the same ``+ heat treatment''
@@ -219,7 +236,7 @@ benefit most from being split.
 (171 papers), Mn--Si advanced high-strength (86 papers), austenitic stainless (34 papers), ferritic-martensitic Cr
 (19 papers) and tool/maraging (6 papers). Family specialists do not beat the global model (ALL\_ELIGIBLE -5.1 MPa
 macro vs global, p = 0.058). Split-conformal 90\% intervals~\citep{vovk2005algorithmic} calibrated at paper level
-reach nominal coverage but stay wide: median width 998 (Milestone 1) -> 963 (global, +TMP) -> 993 MPa (Mondrian),
+reach nominal coverage but stay wide: median width 998 (Milestone 1) $\to$ 963 (global, +TMP) $\to$ 993 MPa (Mondrian),
 coverage 0.892 / 0.893 / 0.891. Per-family (Mondrian) widths range from 966 to 1140~MPa, and the tool/maraging family
 is covered only 0.57 of the time. The width is within-family spread, not a mix of families.
 
@@ -241,7 +258,7 @@ are grouped into 10 bucketed phase-fraction features (bcc, fcc, carbide, Laves a
 temperature). Results are cached by composition and temperatures: 678 unique keys for the literature cohort and 133 for
 NETL, 811 in total. 94.26\% of literature rows and 98.80\% of NETL rows have converged equilibria.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{CALPHAD ablation: macro MAE (per paper or per heat, MPa) without and with the CALPHAD block. Holm
   correction over the three pre-specified tests.}
@@ -286,7 +303,7 @@ Wilcoxon p 0.062. On the 22 low-magnification heats the gain is -6.5 MPa, but th
 also improves by -2.9 MPa. The correlation between embedding components and raw image brightness or contrast falls to
 0.33 (image) / 0.43 (heat), from 0.58 / 0.64 for the earlier MicroNet pipeline, but does not vanish.
 
-\begin{table}[t]
+\begin{table}[htbp]
   \centering
   \caption{Image blocks on NETL, leave-one-heat-out, macro per-heat MAE (MPa). Top: frozen DINOv2 mean pool vs the
   composition + temperature base; Holm over the two primary settings. Bottom: gated attention vs mean pooling on the
@@ -312,16 +329,16 @@ in-fold PCA and XGBoost. Attention does not beat mean pooling (Table~\ref{tab:vi
 weights are uniform: normalised entropy $\geq$ 0.998 for every bag, so the attention-pooled vector is the mean pool
 plus noise. % MIL numbers: rerun after audit 905d370 (reports/regeneration_audit_905d370.md).
 
-\textbf{Two laboratories.} Adding the EPFL specimens (26 heats in total) gives a macro MAE of 91.993 for the tabular
-base, 88.127 with mean pooling and 97.944 with attention. The pooled numbers hide opposite effects. On NETL heats the
-images help (base 68.607, mean pool 59.786, attention 58.009); on EPFL heats they hurt (base 220.612, mean pool
-243.999, attention 317.589), and attention hurts most. A logistic probe on the mean-pooled
+\textbf{Two laboratories.} Adding the EPFL specimens (26 heats in total) gives a macro MAE of 92.0~MPa for the tabular
+base, 88.1 with mean pooling and 97.9 with attention. The pooled numbers hide opposite effects. On NETL heats the
+images help (base 68.6, mean pool 59.8, attention 58.0~MPa); on EPFL heats they hurt (base 220.6, mean pool
+244.0, attention 317.6~MPa), and attention hurts most. A logistic probe on the mean-pooled
 embedding components separates the two laboratories with balanced accuracy 1.000. In these data, laboratory, detector
 (backscatter vs.\ secondary electrons), and alloy family coincide, so the probe cannot say which of them it detects.
 Resolution is a second bottleneck: 0.50\umpx{} is the only scale both laboratories share, because NETL needs
 1.64x upsampling at 0.25\umpx{}, and at 0.50\umpx{} three EPFL specimens yield a single patch (43 patches in total).
 
-\begin{figure}[t]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig2_ablation_controls}
   \caption{Change in macro MAE from each feature block (filled) and from its shuffled or permuted control (open), with
