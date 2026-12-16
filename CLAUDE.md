@@ -20,6 +20,7 @@ src/09_calphad_physics.py # Phase 1 Track A (WSL): pycalphad equilibrium phase f
 src/10_physical_scale_vision.py # Phase 1 Track B (WSL GPU): frozen DINOv2 on physical-scale patches -> reports/v2_physical_scale_vision.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
 src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph
+src/11_multilab_attention_mil.py # Phase 1.5 (WSL GPU): gated attention MIL over 10's DINOv2 patches, NETL + EPFL -> reports/v2_multilab_attention_mil.md
 src/calibration.py      # universal microns_per_px: override > FEI/Zeiss/ImageJ/plain TIFF metadata > NETL footer; else unknown_calibration
 src/08_multilab_ingest.py # validate a lab's 3-table bundle; export-netl (golden test); stage-epfl [--extract]; export-epfl
 tests/                  # pytest (python -m pytest tests -q; Windows .venv has pytest); synthetic data only
@@ -221,6 +222,15 @@ End-to-end multimodal PyTorch model:
 - **Kaggle UHCSDB copy REFUSED (`audit-uhcs-copy`, 2026-12-15):** IDs and labels match the official metadata, but all 961 images are 645x481 (paper: 645x484 incl. the 38 px bar) and spheroidite carbides are anisotropic (mean ln(sy/sx) -0.058, 24.5k particles; a 1.078 vertical stretch -> +0.002). Non-square pixels -> the horizontal scale bar can't calibrate them. `read_uhcs` only accepts 645x484 frames. Benchmark 1 waits for the NIST originals.
 - Label scale confound: classes are imaged at their own magnification (network ~98X, pearlite ~4910-7856X), so one target scale keeps few classes (0.5 um/px: 0 network, 1 pearlite). Benchmark 1 sweeps 0.05/0.25/0.5/1.0 um/px with a log(um/px)-only probe on the same folds.
 - **Benchmark 2 (NETL, LOHO, base = 07 base_comp, 8 in-fold PCs of heat-pooled CLS): 0/2 significant after Holm.** all_32 -3.5 MPa macro (p 0.062), clean_29 -1.7 (p 0.19); low_mag_all_22 -6.5 (p 0.063) but shuffled embeddings also give -2.9 there. Contrast confound max |rho| 0.33 image / 0.43 heat (v1 stretch 0.58 / 0.64). Runtime ~50 s with a warm cache.
+
+## Phase 1.5: Gated Attention MIL, NETL + EPFL (11, 2026-12-15)
+- **EPFL images = the SE electron image inside each .h5oina** (`1/Electron Image/Data/SE`, flat int16, own `X/Y Step`, which is NOT the EBSD step: e.g. 0.278 vs 0.200 um/px). All 8 square; tilt header 0/20/70 deg; 2 images saturate (1.6 %, 0.6 % at 32767). 316L and Al1.2 have SE only (others also 5 FSE) -> SE is the shared channel; NETL is BSE, so lab = detector = alloy family.
+  - `stage-epfl-images` (scratch venv, h5py) -> `data/external/epfl_v2/electron_images/*.npz` + `inventory.csv`; label checked against the export. The GPU venv needs no h5py.
+  - Patches: 0.50 um/px 43 total (3 specimens have 1 patch), 0.25 168 (Al1.8 A600 refused, s 1.59), 0.10 only 316L. **0.50 is the only shared target:** NETL low-mag (~0.41 um/px) needs 1.64x at 0.25 -> refused.
+- MIL: proj 64 -> gated attention (attn 32) + 2-layer tab MLP -> linear, Huber, AdamW wd 1e-2, dropout 0.25, patch dropout 0.25, early stopping on an inner split of training heats, 3 seeds averaged. Attention re-weights the RAW embeddings -> same in-fold 8-PC PCA + XGBoost as 10's mean pool. Standardised tabular inputs are clipped to +-5 SD (EPFL->NETL LOLO otherwise extrapolated to ~1e17 MPa).
+- **Result: attention = mean pool.** Held-out attention is uniform (normalised entropy >= 0.999, eff. patches ~ n for every bag), so the attention-pooled vector is the mean pool plus noise. Benchmark A (reproduces 10 exactly): low_mag_all_22 attn 63.7 vs mean 64.4 (p 0.17), clean_19 33.0 vs 33.3 (p 0.54); Holm 0/2; shuffled-bag control p 0.167 (floor). MIL head direct: 103 / 78 MPa (worse than tabular 70.9 / 35.4).
+- Benchmark B (26-heat LOHO, descriptive): all 92.0 base / 88.1 mean / 87.2 attn; NETL scope 68.6 / 59.8 / 58.2 (attn vs base p 0.03 uncorrected); EPFL scope 221 / 244 / 247 (images hurt). **Lab probe (LOHO logistic on mean-pool PCs) = 1.00**: images identify the lab. Contrast |rho| NETL 0.43, EPFL 0.64 (n 8). LOLO train-EPFL base 441 MPa (11 rows) is extrapolation, not evidence.
+- Runtime ~18 min (`all --overlays`); overlays (30 PNG, 16 MB) only in WSL `data/external/vision_cache/attn_overlays/`.
 
 ## Git / GitHub (Phase 6, 2026-12-14)
 - Local repo on `main` with MIT `LICENSE` and a portfolio `README.md`. Not pushed yet; pushing is the user's call.
