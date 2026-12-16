@@ -28,7 +28,7 @@ T, M15, CAL, VIS, MIL, CL, RD = ("reports/v2_tabular_benchmark.md", "reports/v2_
                                  "reports/v2_multilab_attention_mil.md", "CLAUDE.md", "README.md")
 CLAIMS: list[tuple[str, str, str]] = [
     # abstract
-    ("1482 literature yield strengths from 313 papers", T, "(1482 rows, 313 papers)"),
+    ("1,482 literature yield strengths from 313 papers", T, "(1482 rows, 313 papers)"),
     ("9\\% Cr steels", CL, "9% Cr"),
     ("250 labelled rows with 837 images", CL, "32 heats, 250 labelled rows, 837 images"),
     ("4 alloys with\n8 specimen bags", MIL, "EPFL heats = 4 alloys with 8 specimen bags"),
@@ -39,8 +39,8 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("to\n239.6~MPa (Holm", M15, "macro per-paper MAE 251.6 -> 239.6 MPa"),
     ("from 272 to", T, "composition + T 272"),
     ("Holm-adjusted $p = 0.0028$", M15, "| 313 | -12.0443 | 186 | 127 | 0.0014 | 0.0028 |"),
-    ("split-conformal 90\\% intervals have a median width\nof 998~MPa", T,
-     "Conformal 90%: coverage 0.892 (macro per-paper 0.888), median interval width 998 MPa"),
+    ("split-conformal 90\\% intervals for that model have a median width\nof 963~MPa", M15,
+     "median width 998 (Milestone 1) -> 963 (global, +TMP) -> 993 MPa (Mondrian)"),
     ("CALPHAD equilibrium phase fractions (0/3)", CAL, "0/3 pre-specified tests significant after Holm"),
     ("fixed physical pixel size (0/2)", VIS, "0/2 primary tests significant after Holm"),
     ("balanced accuracy 1.000", MIL, "lab_probe_bal_acc (LOHO, mean-pool PCs) pooled      30      NaN        1.000"),
@@ -56,7 +56,7 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("trained on 313 literature papers", T, "(1482 rows, 313 papers)"),
     # section 2
     ("The strict cohort (690 rows, 161 papers)", T, "| strict_base | 690 | 609 | 161 |"),
-    ("the broad cohort (1482 rows, 313 papers)", T, "| broad_base | 1482 | 1401 | 313 |"),
+    ("the broad cohort (1,482 rows, 313 papers)", T, "| broad_base | 1482 | 1401 | 313 |"),
     ("11 rows with YS $\\geq$ UTS are dropped", T, "11 rows with YS >= UTS (same state+orientation) are dropped"),
     ("+6.5~MPa ($p = 0.16$, strict)", T, "steelbench aux in training folds: +6.5 MPa (p = 0.16)"),
     ("-1.8~MPa ($p = 0.52$, broad)", T, "steelbench aux in training folds: -1.8 MPa (p = 0.52)"),
@@ -66,7 +66,7 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("\\O{} 2.5~mm, A0 = 4.909\\,\\mmsq, 10~mm gauge", CL, "gauge length 10 mm, Ø 2.5 mm -> **A0 = 4.909 mm²**"),
     ("0.2\\% offset method", CL, "0.2 % offset"),
     ("+552 vs paper +547~MPa", CL, "Al1.5 AB V +552 vs paper +547 MPa over 316L"),
-    ("ageing at 450~\\textdegree C", CL, "A450 = 450 °C / 180 min"),
+    ("ageing at 450~\\textdegree{}C", CL, "A450 = 450 °C / 180 min"),
     ("C +32.3\\% vs +32\\%", CL, "A450 strengthening +32.3 % vs +32 %"),
     ("absolute values are 6--9\\% low", CL, "Absolute anchors are **6–9 % low**"),
     ("$\\pm$10\\% uncertainty", CL, "roughly ±10 % uncertainty"),
@@ -80,7 +80,7 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("645 $\\times$ 481 pixels", VIS, "frame size [(481, 645)] is not the documented"),
     ("documented 645 $\\times$ 484\n(645 $\\times$ 446 after the 38 px data bar)", VIS,
      "the documented 645 x 484 (645 x 446 after the 38 px data bar)"),
-    ("Over 24522 particles\nin 374 spheroidite images", VIS, "Carbide isotropy over 24522 particles in 374 spheroidite images"),
+    ("Over 24,522 particles\nin 374 spheroidite images", VIS, "Carbide isotropy over 24522 particles in 374 spheroidite images"),
     ("is $-0.058$, outside a tolerance of 0.02", VIS, "mean ln(sy/sx) -0.058 (tolerance 0.02)"),
     ("stretch by 1.078 restores $+0.002$, and a squash by 0.928 gives $-0.112$", VIS,
      "stretch_y_1.078 +0.002, squash_y_0.928 -0.112"),
@@ -93,7 +93,7 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("-20.3 MPa (Wilcoxon p = 0.0005)", T, "-20.3 MPa (Wilcoxon p = 0.0005)"),
     ("186/313 papers (Holm-adjusted $p$ 0.0028)", M15, "| 313 | -12.0443 | 186 | 127 | 0.0014 | 0.0028 |"),
     ("267.3 -> 250.0 MPa (p = 0.0045)", M15, "macro per-paper MAE 267.3 -> 250.0 MPa (row MAE 262.9 -> 242.5, RMSE 349.5 -> 322.4, R2 0.289 -> 0.395); 92/161 papers better, Wilcoxon p = 0.0045"),
-    ("Broad cohort (1482 rows, 313 papers)", T, "(1482 rows, 313 papers)"),
+    ("Broad cohort (1,482 rows, 313 papers)", T, "(1482 rows, 313 papers)"),
     ("10-fold CV, 5 seeds", CL, "`GroupKFold(10, shuffle)` grouped by `source_id`, 5 seeds"),
     ("342.55 & -0.01 & 342.98", T, "| mean_baseline | 1482 | 313 | 342.55 | 1.48 | 421.01 | -0.01 | 342.98 |"),
     ("269.45 & 0.26  & 272.00", T, "| comp_only | 1482 | 313 | 269.45 | 4.74 | 359.12 | 0.26 | 272.00 |"),
@@ -137,22 +137,16 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("and 133 for\nNETL", CAL, "               NETL   250          133"),
     ("94.26\\% of literature rows", CAL, "steel_pp broad_base  1482          678           94.26"),
     ("98.80\\% of NETL rows", CAL, "               NETL   250          133           98.80"),
-    ("Literature, broad (313 papers) & 242.1651 & 241.4484 & -0.7166 & 0.6422 & 0.7617", CAL,
-     "steel_pp broad_base|base_comp_ht_tmp paper"),
-    ("NETL, all 32 heats              & 56.3399  & 48.2732  & -8.0667 & 0.1288 & 0.3863", CAL,
-     "NETL                      all_32  heat"),
-    ("NETL, clean 29 heats            & 36.8339  & 32.8037  & -4.0302 & 0.3808 & 0.7617", CAL,
-     "NETL                    clean_29  heat"),
     ("0/3 pre-specified tests significant after Holm", CAL, "0/3 pre-specified tests significant after Holm"),
     ("-0.7 MPa (159 papers better / 154 worse)", CAL, "-0.7 MPa macro MAE (159 papers better / 154 worse)"),
     ("with 5 permutations its\np-value cannot fall below 0.167", CAL, "p_vs_permuted = 0.167, which is the floor for 5 controls"),
-    ("always 1050 C and\nthe lower one is the test temperature for 62\\% of rows", CAL,
+    ("always 1050~\\textdegree{}C and\nthe lower one is the test temperature for 62\\% of rows", CAL,
      "T_high is always 1050 C and T_low is the test temperature for 62% of rows"),
     # section 5
     ("patches 224 px", VIS, "patches 224 px at a fixed physical pixel size"),
-    ("pixel size of 0.5\\umpx", MIL, "patch CLS embeddings at 0.5 um/px"),
+    ("pixel size of 0.50\\umpx", CL, "**0.50 is the only shared target:**"),
     ("upscale is at most 1.5x", VIS, "max upscale 1.5x"),
-    ("keeps all 526 low-\nmagnification NETL images (2104 patches) and refuses all 311 high-magnification images", VIS,
+    ("keeps all 526\nlow-magnification NETL images (2,104 patches) and refuses all 311 high-magnification images", VIS,
      "   NETL               0.5 100um_low_mag     526          526     2104\n   NETL               0.5 10um_high_mag     311            0        0"),
     ("an 8-component PCA", VIS, "+DINOv2 = 8 PCs of heat-pooled patch embeddings"),
     ("On all 32 heats the", VIS, "- all_32: -3.5 MPa macro MAE"),
@@ -162,20 +156,12 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("On the 22 low-magnification heats the gain is -6.5 MPa", VIS, "low_mag_all_22: -6.5 MPa macro MAE (14 heats better / 8 worse, 22/22 heats"),
     ("also improves by -2.9 MPa", VIS, "shuffled-embedding control mean -2.9 MPa"),
     ("0.33 (image) / 0.43 (heat), from 0.58 / 0.64", VIS, "0.33 (image) / 0.43 (heat); v1 B1 stretch had 0.58 / 0.64"),
-    ("all 32 heats   & 56.339896 & 52.836421 & -3.503474 & 0.062217 & 1.126345 & 0.124434", VIS,
-     "          all_32     32                  22 "),
-    ("clean 29 heats & 36.833928 & 35.180433 & -1.653495 & 0.190127 & 1.894232 & 0.190127", VIS,
-     "        clean_29     29                  19 "),
-    ("low-mag 22 heats & 64.369 & 63.667 & -0.701 & 0.166 & 5.624 & 0.332", MIL,
-     "  low_mag_all_22     22   221"),
-    ("low-mag 19 heats & 33.264 & 33.009 & -0.255 & 0.541 & 3.802 & 0.541", MIL,
-     "low_mag_clean_19     19   185"),
     ("normalised entropy $\\geq$ 0.999", CL, "normalised entropy >= 0.999"),
     ("(26 heats in total) gives a macro MAE of 87.160 with attention,\n88.127 with mean pooling and 91.993", MIL,
      "           LOHO   all     26   232      91.993      88.127      87.160"),
     ("(68.607 -> 58.166)", MIL, "           LOHO  NETL     22   221      68.607      59.786      58.166"),
     ("(220.612 -> 246.626)", MIL, "           LOHO  EPFL      4    11     220.612     243.999     246.626"),
-    ("balanced accuracy 1.000. In this data", MIL, "lab_probe_bal_acc (LOHO, mean-pool PCs) pooled      30      NaN        1.000"),
+    ("balanced accuracy 1.000. In these data", MIL, "lab_probe_bal_acc (LOHO, mean-pool PCs) pooled      30      NaN        1.000"),
     ("0.50\\umpx{} is the only scale", CL, "**0.50 is the only shared target:**"),
     ("needs\n1.64x upsampling at 0.25\\umpx", CL, "needs 1.64x at 0.25 -> refused"),
     ("at 0.50\\umpx{} three EPFL specimens yield a single patch (43 patches in total)", CL,
@@ -184,11 +170,37 @@ CLAIMS: list[tuple[str, str, str]] = [
     ("composition and temperature reach 35.7~MPa", T, "versus 35.7 MPa for v1's NETL-only leave-one-heat-out baseline"),
     ("the best model is at 239.6~MPa", M15,
      "macro per-paper MAE 251.6 -> 239.6 MPa"),
-    ("its 90\\% intervals have a median width of 998~MPa", T, "Conformal 90%: coverage 0.892 (macro per-paper 0.888), median interval width 998 MPa"),
+    ("its 90\\% intervals have a median width of 963~MPa", M15, "median width 998 (Milestone 1) -> 963 (global, +TMP) -> 993 MPa (Mondrian)"),
     ("together provide 26 heats", MIL, "           LOHO   all     26   232"),
     ("cannot fall below 0.167 with 5 permutations", CAL, "p_vs_permuted = 0.167, which is the floor for 5 controls"),
     ("doi:10.5281/zenodo.25216180", RD, "https://doi.org/10.5281/zenodo.25216180"),
 ]
+
+# Tables 2-3 print rounded values (1 decimal for MPa, 3 for p-values): each cell must equal the report value, from
+# the named column of the named row, rounded to that precision. (tex row label, source, header, row match, columns)
+_CAL_COLS = [("base_macro_MAE", 1), ("calphad_macro_MAE", 1), ("d_macro(calphad-base)", 1), ("wilcoxon_p", 3),
+             ("holm_p(3 primary)", 3)]
+_VIS_COLS = [("base_macro_MAE", 1), ("dino_macro_MAE", 1), ("d_macro(dino-base)", 1), ("wilcoxon_p", 3),
+             ("ctrl_d_mean", 1), ("holm_p(2 primary)", 3)]
+_MIL_COLS = [("mean_macro", 1), ("attn_macro", 1), ("d(attn-mean)", 1), ("wilcoxon_p", 3),
+             ("ctrl_d(attn_shuffled-mean)", 1), ("holm_p(2 primary)", 3)]
+ROUNDED: list[tuple[str, str, str, dict, list]] = [
+    ("Literature, broad (313 papers)", CAL, "dataset", {"setting": "broad_base|base_comp_ht_tmp"}, _CAL_COLS),
+    ("NETL, all 32 heats", CAL, "dataset", {"setting": "all_32"}, _CAL_COLS),
+    ("NETL, clean 29 heats", CAL, "dataset", {"setting": "clean_29"}, _CAL_COLS),
+    ("all 32 heats", VIS, "setting", {"setting": "all_32"}, _VIS_COLS),
+    ("clean 29 heats", VIS, "setting", {"setting": "clean_29"}, _VIS_COLS),
+    ("low-mag 22 heats", MIL, "setting", {"setting": "low_mag_all_22"}, _MIL_COLS),
+    ("low-mag 19 heats", MIL, "setting", {"setting": "low_mag_clean_19"}, _MIL_COLS),
+]
+
+
+def table_row(label: str) -> str:
+    """The single main.tex table row (up to \\\\) that starts with `label` followed by spaces and '&'."""
+    rows = re.findall(rf"^\s*({re.escape(label)}\s*&[^\n]*?)\s*\\\\", body(), re.M)
+    assert len(rows) == 1, f"expected one table row starting {label!r}, found {rows}"
+    return rows[0]
+
 
 # numbers the text derives from report values: (excerpt of main.tex, value, function of the parsed figure numbers)
 DERIVED: list[tuple[str, str]] = [
@@ -205,11 +217,11 @@ _STRIP = [
     r"\\begin\{(?:figure|table)\}\[[^\]]*\]",
     r"\\texttt\{(?:[^{}]|\{[^}]*\})*\}",                                 # identifiers (file names, column names)
 ]
-NUM = re.compile(r"(?<![A-Za-z0-9.\\])[+-]?\d+(?:\.\d+)?(?![A-Za-z0-9])")
+NUM = re.compile(r"(?<![A-Za-z0-9.,\\])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![A-Za-z0-9]|,\d{3})")
 
 
 def numbers_in(text: str) -> list[str]:
-    return [m.group().lstrip("+-") for m in NUM.finditer(text)]
+    return [m.group().lstrip("+-").replace(",", "") for m in NUM.finditer(text)]
 
 
 def body() -> str:
@@ -221,6 +233,14 @@ def scannable(text: str) -> str:
     for pat in _STRIP:
         text = re.sub(pat, lambda m: " " * len(m.group()), text)
     return text
+
+
+@pytest.mark.parametrize("label, src, header, match, cols", ROUNDED, ids=[r[0] for r in ROUNDED])
+def test_rounded_table_cells_match_the_reports(label, src, header, match, cols, figs):
+    cells = [c.strip().strip("$") for c in table_row(label).split("&")[1:]]
+    report_row = figs.fw_row((ROOT / src).read_text(encoding="utf-8"), header, **match)
+    expected = [f"{float(report_row[col]):.{nd}f}" for col, nd in cols]
+    assert cells == expected, f"{label}: main.tex {cells} vs {src} rounded {expected}"
 
 
 @pytest.fixture(scope="module")
@@ -282,7 +302,7 @@ def test_derived_numbers_match_the_reports(figs):
 def test_every_number_in_the_body_is_covered_by_a_claim():
     text = body()
     covered = bytearray(len(text))
-    for ex in [c[0] for c in CLAIMS] + [d[0] for d in DERIVED]:
+    for ex in [c[0] for c in CLAIMS] + [d[0] for d in DERIVED] + [table_row(r[0]) for r in ROUNDED]:
         start = 0
         while (i := text.find(ex, start)) != -1:
             covered[i:i + len(ex)] = b"\x01" * len(ex)

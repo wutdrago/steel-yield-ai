@@ -8,3 +8,6 @@
 *.fdb_latexmk
 *.synctex.gz
 main.pdf
+
+# copy-paste / print exports of main.tex (regenerate, never edit)
+export/
