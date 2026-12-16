@@ -17,6 +17,7 @@ src/05_make_report.py   # Phase 5: master comparison CSV/MD/PNG -> reports/ (run
 src/06_v2_tabular_benchmark.py  # v2 Milestone 1 (WSL): steel_pp_v1 paper-grouped benchmark -> reports/v2_tabular_benchmark.md
 src/07_v2_tmp_family_physics.py # v2 Milestone 1.5 (WSL): TMP features, families + Mondrian, pre-registered physics -> reports/v2_milestone15.md
 src/09_calphad_physics.py # Phase 1 Track A (WSL): pycalphad equilibrium phase fractions + benchmark -> reports/v2_calphad_physics.md
+src/10_physical_scale_vision.py # Phase 1 Track B (WSL GPU): frozen DINOv2 on physical-scale patches -> reports/v2_physical_scale_vision.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
 src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph
 src/calibration.py      # universal microns_per_px: override > FEI/Zeiss/ImageJ/plain TIFF metadata > NETL footer; else unknown_calibration
@@ -211,6 +212,15 @@ End-to-end multimodal PyTorch model:
 - Cache `data/external/calphad/calphad_features_cache.parquet` stores RAW phase dicts keyed by composition + T_high + T_low and a config hash (TDB bytes + exclusions + MX split), so re-bucketing never recomputes. 811 keys, 16 fork workers, ~1.8 keys/s, 9 min; 21 keys (2.6 %) non-converged -> NaN, 0 timeouts. Rerun with a warm cache: ~40 s.
 - **Result: 0/3 significant after Holm.** steel_pp broad_base Comp+T+HT+TMP -0.7 MPa macro (p 0.64); NETL all_32 -8.1 (p 0.13); clean_29 -4.0 (p 0.38). Smaller than M1.5's physics_7 on NETL all_32 (-12.3). NETL has no HT text, so its CALPHAD block is a fixed function of composition + test T. The 5-seed permuted control has a p floor of 0.167.
 - Tests: `tests/test_calphad_physics.py`. The pycalphad smoke tests (Fe-9Cr-0.1C, worker pool, timeout kill) skip without pycalphad/TDB; in WSL, copy `src/09*` + the test into `/root/steel-yield-ai` (sync_to_wsl.sh syncs from the main checkout, not a worktree).
+
+## Phase 1 Track B: physical-scale DINOv2 (10, 2026-12-15)
+- WSL venv: `transformers` 5.27.1 added (dry-run: no torch/numpy/timm change; timm stays 0.4.12 for NASA pmm). `facebook/dinov2-small` pinned to `ed25f3a`, safetensors only (Apache-2.0, 88 MB, HF cache). ~1100 patches/s fp16, 0.35 GB.
+- `compute_physical_grid` (user-written): s = um_per_px / target; refuse invalid calibration, s > max_upscale (1.5), or < 1 patch; round() size; full centred non-overlapping grid. At 0.5 um/px NETL low-mag gives 4 patches/image (551x630 -> 453x519); HR shrinks ~12x -> 0 patches, which enforces the no-10x-resampling rule.
+- Cache `data/external/vision_cache/`: key = SHA-256 of decoded pixels + patcher/model config (no filenames). Photometrics: per-image 1-99 % stretch + ImageNet constants; standardisation/PCA fitted in-fold.
+- UHCSDB: `data/external/uhcsdb/uhcs-metadata.csv` = authors' export (github bdecost/uhcsdb @ c30ca7a, MIT): 1732 micrographs, per-image `micron_bar`/`micron_bar_px` (um/px x magnification = 190.4 +- 0.4 for all 1487 with both -> 10 refuses > 2 % mismatch), 47 `sample_key` groups, 7 microstructure labels (+ quality/crack/hole/indent/sample/figure, excluded). Data bar = bottom 38 px (authors' `mfeat.io`). NIST `micrographs.zip` (hdl 11256/940) returns 404/502 to curl and the in-app browser: download by hand, then `stage-uhcs`. `For Training/` + `new_metadata.xlsx` in that folder = Kaggle cropped copy (no calibration), to delete once NIST images are in.
+- **Kaggle UHCSDB copy REFUSED (`audit-uhcs-copy`, 2026-12-15):** IDs and labels match the official metadata, but all 961 images are 645x481 (paper: 645x484 incl. the 38 px bar) and spheroidite carbides are anisotropic (mean ln(sy/sx) -0.058, 24.5k particles; a 1.078 vertical stretch -> +0.002). Non-square pixels -> the horizontal scale bar can't calibrate them. `read_uhcs` only accepts 645x484 frames. Benchmark 1 waits for the NIST originals.
+- Label scale confound: classes are imaged at their own magnification (network ~98X, pearlite ~4910-7856X), so one target scale keeps few classes (0.5 um/px: 0 network, 1 pearlite). Benchmark 1 sweeps 0.05/0.25/0.5/1.0 um/px with a log(um/px)-only probe on the same folds.
+- **Benchmark 2 (NETL, LOHO, base = 07 base_comp, 8 in-fold PCs of heat-pooled CLS): 0/2 significant after Holm.** all_32 -3.5 MPa macro (p 0.062), clean_29 -1.7 (p 0.19); low_mag_all_22 -6.5 (p 0.063) but shuffled embeddings also give -2.9 there. Contrast confound max |rho| 0.33 image / 0.43 heat (v1 stretch 0.58 / 0.64). Runtime ~50 s with a warm cache.
 
 ## Git / GitHub (Phase 6, 2026-12-14)
 - Local repo on `main` with MIT `LICENSE` and a portfolio `README.md`. Not pushed yet; pushing is the user's call.
