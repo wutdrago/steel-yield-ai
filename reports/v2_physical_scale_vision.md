@@ -13,7 +13,7 @@ Frozen `facebook/dinov2-small` @ `ed25f3a` (CLS), patches 224 px at a fixed phys
 
 ## UHCSDB third-party copy audit
 
-Copy: a Kaggle repackaging (`For Training/Cropped/Croppedmicrograph<ID>.png` + `new_metadata.xlsx`), paired by ID with the authors' metadata (github.com/bdecost/uhcsdb, `data/uhcs-metadata.csv`). 961/961 IDs are official micrograph IDs. Frame sizes: {'481x645': 961} vs the documented 645 x 484 (645 x 446 after the 38 px data bar). Carbide isotropy over 24522 particles in 374 spheroidite images, mean ln(sigma_y/sigma_x): as_is -0.058, stretch_y_1.078 +0.002, squash_y_0.928 -0.112 (stretch/squash = positive controls of a 7.8 % vertical resample).
+Copy: a Kaggle repackaging (`For Training/Cropped/Croppedmicrograph<ID>.png` + `new_metadata.xlsx`), paired by ID with the authors' metadata (github.com/bdecost/uhcsdb, `data/uhcs-metadata.csv`). 961/961 IDs are official micrograph IDs. Frame sizes: {'481x645': 961} vs the documented 645 x 484 (645 x 446 after the 38 px data bar). Carbide isotropy over 24522 particles in 374 spheroidite images, mean ln(sigma_y/sigma_x): as_is -0.058, stretch_y_1.078 +0.002, squash_y_0.928 -0.112 (stretch/squash = positive controls of a 7.8 % vertical resample); as-is image-level cluster bootstrap 95% CI [-0.078, -0.039], SE 0.010, 10000 resamples of 374 images.
 
 **Verdict: refuse.** frame size [(481, 645)] is not the documented (484, 645) (or 446 x 645 without the bar); carbides anisotropic: mean ln(sy/sx) -0.058 (tolerance 0.02). The horizontal scale bar cannot calibrate these images, so they are never used (`read_uhcs` also refuses any frame that is not 645 x 484).
 

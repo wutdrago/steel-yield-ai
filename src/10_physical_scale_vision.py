@@ -625,8 +625,9 @@ def write_report(cov: pd.DataFrame | None, b1: pd.DataFrame | None, b2: pd.DataF
                   f"{a['spheroidite_images']} spheroidite images, mean ln(sigma_y/sigma_x): "
                   + ", ".join(f"{k} {v:+.3f}" for k, v in a["mean_ln_sy_over_sx"].items())
                   + " (stretch/squash = positive controls of a 7.8 % vertical resample)"
-                  + ("; as-is image-level cluster bootstrap 95% CI [{:+.3f}, {:+.3f}], SE {:.3f} over {} images".format(
-                      *a["as_is_image_bootstrap"]["ci95"], a["as_is_image_bootstrap"]["se"], a["as_is_image_bootstrap"]["images"])
+                  + ("; as-is image-level cluster bootstrap 95% CI [{:+.3f}, {:+.3f}], SE {:.3f}, {} resamples of {} images".format(
+                      *a["as_is_image_bootstrap"]["ci95"], a["as_is_image_bootstrap"]["se"],
+                      a["as_is_image_bootstrap"]["n_boot"], a["as_is_image_bootstrap"]["images"])
                      if "as_is_image_bootstrap" in a else "") + ".\n",
                   f"**Verdict: {a['verdict']}.** " + "; ".join(a["reasons"]) + ". The horizontal scale bar cannot calibrate "
                   "these images, so they are never used (`read_uhcs` also refuses any frame that is not 645 x 484).\n"]
