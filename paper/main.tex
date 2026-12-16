@@ -14,7 +14,8 @@
 \usepackage{graphicx}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
-\usepackage{xurl}      % URLs may break at any character
+\usepackage{url}
+\def\UrlBreaks{\do\/\do.\do-\do=\do?\do\&}  % break only after punctuation, never inside a number or ID
 \urlstyle{same}        % URLs in the body font, not the wide typewriter
 \usepackage{float}
 
@@ -300,7 +301,7 @@ quantify uncertainty and guide which new measurements to run next.
 \subsection{Reproducibility}
 All code, generated reports, the figure script for this paper, and an automated test suite are available at
 \url{https://github.com/wutdrago/steel-yield-ai} and archived on Zenodo at
-\href{https://doi.org/10.5281/zenodo.25216180}{doi:10.5281/zenodo.25216180}.
+\href{https://doi.org/10.5281/zenodo.25216180}{\nolinkurl{doi:10.5281/zenodo.25216180}}.
 % DOI checked 2026-12-15: published Zenodo concept DOI for wutdrago/steel-yield-ai (latest version: v1.0.0,
 % version DOI 10.5281/zenodo.25216181, tag v1.0.0). v1.0.0 predates the v2 code this paper describes.
 % TODO(author): publish a new GitHub release before submission so the concept DOI resolves to code matching the paper.
