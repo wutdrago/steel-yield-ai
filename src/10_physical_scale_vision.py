@@ -257,6 +257,22 @@ def particle_log_aspects(img: np.ndarray) -> np.ndarray:
     return np.asarray(out)
 
 
+def image_cluster_bootstrap(per_image: list[np.ndarray], n_boot: int = 10000, seed: int = 0) -> dict:
+    """Pooled per-particle mean with a cluster bootstrap over IMAGES (particles of one micrograph share its scan and
+    any resize, so they are not independent). Images with no particles stay in the resampling pool."""
+    sizes = np.array([len(v) for v in per_image], float)
+    sums = np.array([float(np.sum(v)) for v in per_image])
+    if not len(sizes) or sizes.sum() == 0:
+        return {"images": len(sizes), "pooled_mean": math.nan, "se": math.nan, "ci95": [math.nan, math.nan]}
+    k = np.random.default_rng(seed).integers(0, len(sizes), (n_boot, len(sizes)))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        boot = sums[k].sum(1) / sizes[k].sum(1)          # a resample of only empty images gives NaN: dropped below
+    boot = boot[np.isfinite(boot)]
+    return {"images": len(sizes), "images_without_particles": int((sizes == 0).sum()),
+            "pooled_mean": float(sums.sum() / sizes.sum()), "se": float(boot.std(ddof=1)),
+            "ci95": [float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))], "n_boot": n_boot, "seed": seed}
+
+
 def audit_uhcs_copy(img_dir: Path, pattern: str = "*.png") -> dict:
     """Is a third-party UHCSDB copy the unscaled original? IDs vs official metadata, frame size vs the documented
     645 x 484 (or 645 x 446 after the 38 px bar), and carbide isotropy with stretch/squash positive controls."""
@@ -284,6 +300,7 @@ def audit_uhcs_copy(img_dir: Path, pattern: str = "*.png") -> dict:
     out = {"dir": str(img_dir), "images": len(files), "ids_in_official_metadata": int(sum(i in off.index for i in files)),
            "shapes": {f"{h}x{w}": n for (h, w), n in shapes.items()}, "spheroidite_images": len(sph),
            "particles": int(sum(len(v) for v in iso["as_is"])), "mean_ln_sy_over_sx": iso_mean,
+           "as_is_image_bootstrap": image_cluster_bootstrap(iso["as_is"]),
            "verdict": "refuse" if reasons else "accept", "reasons": reasons}
     (UHCS_DIR / "copy_audit.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out, indent=1))
@@ -607,7 +624,10 @@ def write_report(cov: pd.DataFrame | None, b1: pd.DataFrame | None, b2: pd.DataF
                   f"(645 x 446 after the {UHCS_BAR_PX} px data bar). Carbide isotropy over {a['particles']} particles in "
                   f"{a['spheroidite_images']} spheroidite images, mean ln(sigma_y/sigma_x): "
                   + ", ".join(f"{k} {v:+.3f}" for k, v in a["mean_ln_sy_over_sx"].items())
-                  + " (stretch/squash = positive controls of a 7.8 % vertical resample).\n",
+                  + " (stretch/squash = positive controls of a 7.8 % vertical resample)"
+                  + ("; as-is image-level cluster bootstrap 95% CI [{:+.3f}, {:+.3f}], SE {:.3f} over {} images".format(
+                      *a["as_is_image_bootstrap"]["ci95"], a["as_is_image_bootstrap"]["se"], a["as_is_image_bootstrap"]["images"])
+                     if "as_is_image_bootstrap" in a else "") + ".\n",
                   f"**Verdict: {a['verdict']}.** " + "; ".join(a["reasons"]) + ". The horizontal scale bar cannot calibrate "
                   "these images, so they are never used (`read_uhcs` also refuses any frame that is not 645 x 484).\n"]
     if cov is not None:

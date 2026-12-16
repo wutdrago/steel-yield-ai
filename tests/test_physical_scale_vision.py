@@ -209,6 +209,17 @@ def test_particle_isotropy_detects_a_resampled_copy():
     assert V.particle_log_aspects(squashed).mean() < -V.UHCS_ISOTROPY_TOL    # the Kaggle copy's signature
 
 
+def test_image_cluster_bootstrap_pools_particles_and_resamples_images():
+    per = [np.full(90, -0.1), np.full(10, 0.1), np.array([])]            # one big image dominates the pooled mean
+    b = V.image_cluster_bootstrap(per, n_boot=2000, seed=1)
+    assert b["pooled_mean"] == pytest.approx(-0.08)                         # (90 * -0.1 + 10 * 0.1) / 100
+    assert b["images"] == 3 and b["images_without_particles"] == 1
+    assert b["ci95"][0] <= -0.08 <= b["ci95"][1] and b["se"] > 0             # image-to-image spread, not particle count
+    assert V.image_cluster_bootstrap(per, n_boot=2000, seed=1) == b          # seeded -> reproducible
+    assert V.image_cluster_bootstrap([np.full(50, 0.2)] * 4)["se"] == 0      # identical images -> no uncertainty
+    assert math.isnan(V.image_cluster_bootstrap([np.array([])])["pooled_mean"])
+
+
 def test_stage_uhcs_is_zip_slip_safe(tmp_path, monkeypatch):
     monkeypatch.setattr(V, "UHCS_IMG_DIR", tmp_path / "micrographs")
     z = tmp_path / "m.zip"
