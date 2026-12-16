@@ -97,7 +97,7 @@ physically impossible and logged.
 
 \textbf{SteelBench.} SteelBench~\citep{volkov2026steelbench} rows enter training folds only. Its identifiers are
 grade-level rather than paper-level, so our disjointness check only confirms that its identifier strings differ from
-\texttt{steel\_pp\_v1} paper identifiers; it cannot rule out that both corpora draw on the same underlying papers.
+\texttt{steel\_pp\_v1} paper identifiers; whether both corpora draw on the same underlying papers is unknown.
 Adding SteelBench changed the macro per-paper MAE by +6.5~MPa ($p = 0.16$, strict) and -1.8~MPa ($p = 0.52$, broad),
 and it is not part of the final model.
 
@@ -298,8 +298,8 @@ also improves by -2.9 MPa. The correlation between embedding components and raw 
     clean 29 heats & 36.8 & 35.2 & -1.7 & 0.190 & 1.9 & 0.190 \\
     \midrule
      & Mean pool & Attention & & & & \\
-    low-mag 22 heats & 64.4 & 63.7 & -0.7 & 0.166 & 5.6 & 0.332 \\
-    low-mag 19 heats & 33.3 & 33.0 & -0.3 & 0.541 & 3.8 & 0.541 \\
+    low-mag 22 heats & 64.4 & 64.0 & -0.3 & 0.443 & 5.2 & 0.887 \\
+    low-mag 19 heats & 33.3 & 33.4 & 0.1 & 0.922 & 3.6 & 0.922 \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -307,12 +307,13 @@ also improves by -2.9 MPa. The correlation between embedding components and raw 
 \textbf{Gated attention MIL.} We fit gated attention multiple-instance learning~\citep{ilse2018attention} over the
 same patch embeddings in every training fold and pass the attention-pooled and mean-pooled vectors through the same
 in-fold PCA and XGBoost. Attention does not beat mean pooling (Table~\ref{tab:vision}). On held-out bags the attention
-weights are uniform: normalised entropy $\geq$ 0.999 for every bag, so the attention-pooled vector is the mean pool
-plus noise. % TODO(author): re-check these MIL numbers after the open code-audit fix to the MIL inner training split.
+weights are uniform: normalised entropy $\geq$ 0.998 for every bag, so the attention-pooled vector is the mean pool
+plus noise. % MIL numbers: rerun after audit 905d370 (reports/regeneration_audit_905d370.md).
 
-\textbf{Two laboratories.} Adding the EPFL specimens (26 heats in total) gives a macro MAE of 87.160 with attention,
-88.127 with mean pooling and 91.993 for the tabular base. The pooled number hides opposite effects: on NETL heats the
-images help (68.607 -> 58.166), on EPFL heats they hurt (220.612 -> 246.626). A logistic probe on the mean-pooled
+\textbf{Two laboratories.} Adding the EPFL specimens (26 heats in total) gives a macro MAE of 91.993 for the tabular
+base, 88.127 with mean pooling and 97.944 with attention. The pooled numbers hide opposite effects. On NETL heats the
+images help (base 68.607, mean pool 59.786, attention 58.009); on EPFL heats they hurt (base 220.612, mean pool
+243.999, attention 317.589), and attention hurts most. A logistic probe on the mean-pooled
 embedding components separates the two laboratories with balanced accuracy 1.000. In these data, laboratory, detector
 (backscatter vs.\ secondary electrons), and alloy family coincide, so the probe cannot say which of them it detects.
 Resolution is a second bottleneck: 0.50\umpx{} is the only scale both laboratories share, because NETL needs
