@@ -371,7 +371,8 @@ def grouped_cv(X, y, g, params, aux=None, seeds=SEEDS, leaky_rows=False) -> np.n
             Xtr, ytr = X[tr], y[tr]
             if aux is not None:
                 Xa, ya, ga = aux
-                leak("aux_papers_never_in_test", set(ga).isdisjoint(g[te]))
+                # grade-level aux ids vs paper ids: only says no aux ID string equals a test source_id
+                leak("aux_grade_ids_disjoint_from_test_source_ids", set(ga).isdisjoint(g[te]))
                 Xtr, ytr = np.vstack([Xtr, Xa]), np.concatenate([ytr, ya])
             tasks.append(delayed(_fit_predict)(Xtr, ytr, [X[te]], s, params))
             meta.append((si, te))
@@ -512,8 +513,9 @@ def main() -> int:
     # ------------------------------------------------------------------ ablations
     aux = build_aux(sb)
     leak("aux_is_steelbench_only", aux.source_id.str.startswith("steelbench:").all(), n=len(aux))
-    # ID-string disjointness only (grade ids vs paper ids); see build_aux. Aux never helped and is not in the winner.
-    leak("aux_papers_not_in_steel_pp", set(aux.source_id).isdisjoint(set(y_all.source_id)))
+    # ID-string disjointness only (grade ids vs paper ids); see build_aux. Underlying paper overlap is unknown.
+    # Aux never helped and is not in the winner.
+    leak("aux_grade_ids_disjoint_from_steel_pp_source_ids", set(aux.source_id).isdisjoint(set(y_all.source_id)))
     metrics, per_paper_tab, oof_parts = [], {}, []
     for cname, df in cohorts.items():
         y, g = df.ys.to_numpy(float), df.source_id.to_numpy()
@@ -803,8 +805,9 @@ def write_report(counts, anomalies, miss, met, tests, sens, conf, zs, summ, wil,
           "## 8. Caveats\n",
           "- steel_pp values are literature-extracted (CC BY 4.0): heat-treatment text is parsed with regexes (coverage in `feature_coverage.csv`, unparsed sample in `ht_unparsed_sample.csv`).\n"
           f"- NETL id overlap with steel_pp text: {sum(hits.values())} hits. Related 9Cr/T92/P92 states exist ({len(t92)} states, {t92.source_id.nunique()} papers): same grade family, independent measurements.\n"
-          "- steelbench aux ids are grade-level (`steelbench:<grade_id>`), not paper ids: `aux_papers_not_in_steel_pp` only checks "
-          "ID-string disjointness and cannot rule out that SteelBench and steel_pp draw on the same underlying papers. "
+          "- steelbench aux ids are grade-level (`steelbench:<grade_id>`), not paper ids: `aux_grade_ids_disjoint_from_steel_pp_source_ids` "
+          "and `aux_grade_ids_disjoint_from_test_source_ids` only check ID-string disjointness; whether SteelBench and steel_pp "
+          "draw on the same underlying papers is unknown (not tested). "
           "SteelBench aux did not improve performance and is not used in the winning model (`comp_physics_ht`).\n"
           "- steelbench `EMK_spec` values are specification values at room temperature (test T set to 23 C); test T of unspecified rows is NaN.\n"
           "- Conformal intervals are marginal over papers, not conditional on temperature or strength; see the RT / elevated rows.\n"

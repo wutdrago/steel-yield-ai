@@ -19,7 +19,7 @@ src/07_v2_tmp_family_physics.py # v2 Milestone 1.5 (WSL): TMP features, families
 src/09_calphad_physics.py # Phase 1 Track A (WSL): pycalphad equilibrium phase fractions + benchmark -> reports/v2_calphad_physics.md
 src/10_physical_scale_vision.py # Phase 1 Track B (WSL GPU): frozen DINOv2 on physical-scale patches -> reports/v2_physical_scale_vision.md
 src/predict.py          # CLI + shared library: prediction, range checks, TreeSHAP contributions, micrograph QC
-src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph
+src/qc_folder.py        # batch micrograph QC of a folder -> CSV (stdout/--out); reuses predict.analyze_micrograph; overlay names unique per batch (hash suffix on collision, CSV column overlay_file)
 src/11_multilab_attention_mil.py # Phase 1.5 (WSL GPU): gated attention MIL over 10's DINOv2 patches, NETL + EPFL -> reports/v2_multilab_attention_mil.md
 src/calibration.py      # universal microns_per_px: override > FEI/Zeiss/ImageJ/plain TIFF metadata > NETL footer; else unknown_calibration
 src/08_multilab_ingest.py # validate a lab's 3-table bundle; export-netl (golden test); stage-epfl [--extract]; export-epfl
@@ -107,13 +107,14 @@ End-to-end multimodal PyTorch model:
 - **Result: FAIL.** MicroNet PCs add nothing:
   - all22: MAE 69.4 vs 70.8 tabular, Wilcoxon p 0.18; shuffled-embedding permutation p 0.19.
   - clean19: 31.64 vs 31.64, p 0.54; permutation p 0.33.
-- `--photometric histmatch` (NLM h=10 on raw, then `match_histograms` to reference `P92/10`) **made the contrast leak worse**: max |ρ| vs raw std went 0.64 → 0.91 (heat level) and 0.58 → 0.89 (image level). Likely cause (unverified): a fixed-h denoise applied *before* normalization smooths low-contrast images relatively more, which leaves a sharpness fingerprint. B1 still FAILs (clean19 33.4 vs 31.6 tabular).
-- **No-Chemistry diagnostic** (temperature ± MicroNet): images don't beat temperature-only (all22 histmatch 94.7 vs 95.2, p 0.77; stretch 84.2 vs 95.2 MAE but RMSE worse, p 0.11). Shuffled embeddings are far *worse* than temperature-only (~120). So "beats shuffles" alone is a weak bar there: random heat-level features let the trees overfit.
+- `--photometric histmatch` (NLM h=10 on raw, then `match_histograms` to reference `P92/10`) **made the contrast leak worse**: max |ρ| vs raw std went 0.64 → 0.93 (heat level) and 0.58 → 0.90 (image level). Likely cause (unverified): a fixed-h denoise applied *before* normalization smooths low-contrast images relatively more, which leaves a sharpness fingerprint. B1 still FAILs: all22 71.0 vs 70.8 (p 0.73), clean19 31.5 vs 31.6 (p 0.86).
+- **No-Chemistry diagnostic** (temperature ± MicroNet): images don't beat temperature-only (all22 histmatch 88.8 vs 95.2, p 0.63; stretch 84.2 vs 95.2 MAE but RMSE worse, p 0.11). Shuffled embeddings are far *worse* than temperature-only (~120). So "beats shuffles" alone is a weak bar there: random heat-level features let the trees overfit.
 - Runtime: the whole leave-one-heat-out grid (90 jobs) runs in a spawn process pool, ~1 min. The `--photometric` modes have separate caches/outputs (`b1_<mode>_*`).
-- `--photometric reordered` (stretch → NLM with h = 0.8 × the image's own Immerkær noise σ → histogram match to `P92/10`, processed identically):
-  - Contrast leak mostly closed: image-level max |ρ| 0.28 (raw std) / 0.19 (raw mean), heat-level 0.48 / 0.28.
-  - B1 still **FAILs**: all22 68.4 vs 70.8 (Wilcoxon p 0.017, but shuffle permutation p 0.095); clean19 32.0 vs 31.6 (p 0.68).
-  - No-Chemistry: 101.8 vs 95.2 temperature-only (worse).
+- `--photometric reordered` (stretch → NLM with h = 0.8 × the image's own Immerkær noise σ → histogram match to the fold's reference, processed identically):
+  - Contrast leak mostly closed: image-level max |ρ| 0.28 (raw std) / 0.19 (raw mean), heat-level 0.47 / 0.25.
+  - B1 still **FAILs**: all22 68.3 vs 70.8 (Wilcoxon p 0.050, shuffle permutation p 0.048); clean19 31.6 vs 31.6 (p 0.54, perm p 0.24).
+  - No-Chemistry: 97.4 vs 95.2 temperature-only (worse); clean19 71.0 vs 75.4 (p 0.65).
+  - Figures above are the 2026-12-15 rerun with training-fold-only references (stretch reproduced exactly); the pre-audit values (cohort-wide reference `P92/10`) are in `reports/regeneration_audit_905d370.md`.
 - **DECISION (2026-12-14): B2 (end-to-end fine-tuned CNN) is skipped.** Rationale:
   - B1 failed the pre-registered criteria under all three photometric normalizations, including the one that closes the image-level contrast leak.
   - The classical grain features (03) also tie tabular on the clean cohort (31.7 vs 31.6).
@@ -200,6 +201,13 @@ End-to-end multimodal PyTorch model:
 - **Pre-registered physics_7** (8 Wilcoxon tests, Holm): 0 significant. Best: NETL all_32 -12.3 MPa (p 0.007, Holm 0.055), steel_pp broad comp-only -7.0 (p 0.015, Holm 0.108). With HT+TMP present the gain shrinks to +1.2 / -3.1 MPa. Random-combination controls never help (7/8 settings: physics beats all 10, but p floor 0.09). M1's uncorrected NETL physics gain is therefore not confirmed.
   - `solid_solution_MPa` uses 5544 MPa/wt% on total C+N, so ρ = 0.94 with C. The coefficient table is unverified against Pickering's text; W/V/Co/Nb values are assumptions.
 
+## Audit 905d370 fixes (2026-12-15, `reports/code_audit_905d370.md`)
+- 04: histogram references (histmatch/reordered) are chosen per fold from training heats only (`fold_references`); every image is embedded with each distinct fold reference. Embedding cache = `data/embeddings_micronet_cache/` (gitignored), one file per image keyed on pixel SHA-256 + mode + preprocessing config + reference pixels + weights-file SHA-256. Heat ids and raw stats are never cached. The old `data/embeddings_micronet_<mode>.npz` files are unused. Per-fold references: `models/fusion/b1_<mode>_fold_references.csv`.
+- 11: `fit_mil` fits every standardiser on the inner-training heats only (`inner_val_heats` depends only on heat ids + seed). `netl` / `multilab` write `reports/_v2_multilab_attention_mil_<cmd>_partial.md`; only `all` writes the combined report, with a provenance line (command, script SHA-256s, `M11_PROVENANCE`).
+- 06: SteelBench checks renamed `aux_grade_ids_disjoint_from_steel_pp_source_ids` / `aux_grade_ids_disjoint_from_test_source_ids` (ID-string disjointness only; underlying paper overlap unknown).
+- app v2 tab: ladder bars and the processing-gain / leakage KPIs are read at run time from the report tables (`report_row`, cohort + metric checked); paper-grouped CV is described as held-out papers, not a new lab.
+- Historical WSL outputs from before the reruns: `/root/steel-yield-ai_hist_905d370/`; rerun logs (command, date, script SHA-256): WSL `models/rerun_audit905/`.
+
 ## Milestone 3 guardrails (audit 2026-12-15)
 - Any image normalization / histogram-matching reference (e.g. `P92/10`) must be chosen strictly inside each training fold, never from the full dataset.
 - Embedding caches must be keyed on image content hashes (e.g. SHA-256 of the clean PNG), not on ordered filename lists.
@@ -228,8 +236,9 @@ End-to-end multimodal PyTorch model:
   - `stage-epfl-images` (scratch venv, h5py) -> `data/external/epfl_v2/electron_images/*.npz` + `inventory.csv`; label checked against the export. The GPU venv needs no h5py.
   - Patches: 0.50 um/px 43 total (3 specimens have 1 patch), 0.25 168 (Al1.8 A600 refused, s 1.59), 0.10 only 316L. **0.50 is the only shared target:** NETL low-mag (~0.41 um/px) needs 1.64x at 0.25 -> refused.
 - MIL: proj 64 -> gated attention (attn 32) + 2-layer tab MLP -> linear, Huber, AdamW wd 1e-2, dropout 0.25, patch dropout 0.25, early stopping on an inner split of training heats, 3 seeds averaged. Attention re-weights the RAW embeddings -> same in-fold 8-PC PCA + XGBoost as 10's mean pool. Standardised tabular inputs are clipped to +-5 SD (EPFL->NETL LOLO otherwise extrapolated to ~1e17 MPa).
-- **Result: attention = mean pool.** Held-out attention is uniform (normalised entropy >= 0.999, eff. patches ~ n for every bag), so the attention-pooled vector is the mean pool plus noise. Benchmark A (reproduces 10 exactly): low_mag_all_22 attn 63.7 vs mean 64.4 (p 0.17), clean_19 33.0 vs 33.3 (p 0.54); Holm 0/2; shuffled-bag control p 0.167 (floor). MIL head direct: 103 / 78 MPa (worse than tabular 70.9 / 35.4).
-- Benchmark B (26-heat LOHO, descriptive): all 92.0 base / 88.1 mean / 87.2 attn; NETL scope 68.6 / 59.8 / 58.2 (attn vs base p 0.03 uncorrected); EPFL scope 221 / 244 / 247 (images hurt). **Lab probe (LOHO logistic on mean-pool PCs) = 1.00**: images identify the lab. Contrast |rho| NETL 0.43, EPFL 0.64 (n 8). LOLO train-EPFL base 441 MPa (11 rows) is extrapolation, not evidence.
+- **Result: attention = mean pool.** Held-out attention is uniform (normalised entropy >= 0.998, eff. patches ~ n for every bag), so the attention-pooled vector is the mean pool plus noise. Benchmark A (reproduces 10 exactly): low_mag_all_22 attn 64.0 vs mean 64.4 (p 0.44), clean_19 33.4 vs 33.3 (p 0.92); Holm 0/2; shuffled-bag control p 0.167 (floor). MIL head direct: 104.7 / 79.4 MPa (worse than tabular 70.9 / 35.4).
+- Benchmark B (26-heat LOHO, descriptive): all 92.0 base / 88.1 mean / 97.9 attn; NETL scope 68.6 / 59.8 / 58.0 (attn vs base p 0.014 uncorrected); EPFL scope 221 / 244 / 318 (images hurt). LOLO attn: 220 (train NETL -> EPFL) / 204 (train EPFL -> NETL). **Lab probe (LOHO logistic on mean-pool PCs) = 1.00**: images identify the lab. Contrast |rho| NETL 0.43, EPFL 0.64 (n 8). LOLO train-EPFL base 441 MPa (11 rows) is extrapolation, not evidence.
+- These are the 2026-12-15 rerun with MIL standardisers fitted on inner-training heats only; pre-audit values are in `reports/regeneration_audit_905d370.md`.
 - Runtime ~18 min (`all --overlays`); overlays (30 PNG, 16 MB) only in WSL `data/external/vision_cache/attn_overlays/`.
 
 ## Git / GitHub (Phase 6, 2026-12-14)

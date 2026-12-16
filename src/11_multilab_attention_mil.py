@@ -14,9 +14,10 @@ Run:
         # reads data/external/epfl_v2/micrographs.csv + the .h5oina maps -> data/external/epfl_v2/electron_images/*.npz
         # + inventory.csv (dimensions, um/px, square check, tilt, saturation, patches per target scale)
   # GPU venv (torch cu132 + transformers; no h5py needed):
-  .venv/bin/python -I src/11_multilab_attention_mil.py netl       # Benchmark A: attention vs mean pool, NETL low-mag
-  .venv/bin/python -I src/11_multilab_attention_mil.py multilab   # Benchmark B: NETL + EPFL, LOHO + leave-one-lab-out
+  .venv/bin/python -I src/11_multilab_attention_mil.py netl       # Benchmark A only -> reports/_v2_multilab_attention_mil_netl_partial.md
+  .venv/bin/python -I src/11_multilab_attention_mil.py multilab   # Benchmark B only -> reports/_v2_multilab_attention_mil_multilab_partial.md
   .venv/bin/python -I src/11_multilab_attention_mil.py all [--overlays]   # both -> reports/v2_multilab_attention_mil.md
+  Only `all` writes the combined report; a partial command never touches it (or the other partial).
   V2_SMOKE=1 ... = 2 XGB seeds, 1 MIL seed, 2 control seeds.
 
 Guardrails (CLAUDE.md "Magnification-confound strategy" + "Milestone 3 guardrails"), enforced in code:
@@ -24,6 +25,8 @@ Guardrails (CLAUDE.md "Magnification-confound strategy" + "Milestone 3 guardrail
     only ever sees embeddings and the tabular base columns).
   * Everything data-derived is fitted inside the training fold: patch-embedding standardisation, tabular
     standardisation, the MIL weights (incl. early stopping on an INNER split of training heats), PCA, XGBoost.
+    When the inner split is active, the MIL's standardisers (patch embeddings, tabular mu/sd + missing-indicator
+    columns, target mu/sd) are fitted on the inner-TRAINING heats only; the inner-validation heats only score epochs.
     The held-out heat's attention uses only its own patches and the fold's frozen weights (no target).
   * Embeddings come from 10's image_embeddings: cache key = SHA-256 of decoded pixels + patcher/model config.
   * Never upscale past MAX_UPSCALE (10's compute_physical_grid refuses; nothing here resizes on its own).
@@ -55,6 +58,17 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 SMOKE = bool(os.environ.get("V2_SMOKE"))
 REPORT = ROOT / "reports" / ("_v2_multilab_attention_mil_smoke.md" if SMOKE else "v2_multilab_attention_mil.md")
+PARTIAL_CMDS = ("netl", "multilab")
+
+
+def report_path(cmd: str) -> Path:
+    """`all` -> the combined REPORT; a partial command -> its own file next to it, so it never replaces the combined
+    report (or the other partial) with half the results."""
+    if cmd == "all":
+        return REPORT
+    if cmd not in PARTIAL_CMDS:
+        raise ValueError(f"no report for command {cmd!r}")
+    return REPORT.with_name(f"_{REPORT.stem.lstrip('_')}_{cmd}_partial.md")
 EPFL_DIR = DATA / "external" / "epfl"                      # raw Mendeley extraction (image_path is relative to it)
 EPFL_V2 = DATA / "external" / "epfl_v2"                    # 08 export-epfl 3 tables
 EPFL_IMG = EPFL_V2 / "electron_images"                     # stage-epfl-images output (npz + inventory.csv)
@@ -279,32 +293,46 @@ def prep_tab(tab: np.ndarray, mu: np.ndarray, sd: np.ndarray, nan_cols: np.ndarr
     return np.column_stack([np.nan_to_num(Z, nan=0.0), ind]).astype(np.float32)
 
 
-def fit_mil(bags: list[np.ndarray], bag_heat: np.ndarray, tab: np.ndarray, y: np.ndarray, row_bag: np.ndarray,
-            seed: int, cfg: dict = MIL_CFG, device=None) -> FittedMIL:
-    """Fit on TRAINING data only (every argument belongs to the training fold). Early stopping on an inner split of
-    whole training heats; with < 3 training heats there is no inner split and min_epochs is used."""
-    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    torch.manual_seed(seed)
-    gen = torch.Generator().manual_seed(seed)
+def inner_val_heats(bag_heat: np.ndarray, seed: int, cfg: dict = MIL_CFG) -> set:
+    """The training heats held back for early stopping (empty with < 3 heats or a 0 fraction). Depends only on the
+    set of heat ids and the seed, never on any observation."""
+    heats = np.unique(bag_heat)
+    n_val = int(round(cfg["inner_val_frac"] * len(heats))) if len(heats) >= 3 else 0
+    return set(np.random.default_rng(seed).choice(heats, n_val, replace=False)) if n_val else set()
+
+
+def fit_standardisers(bags: list[np.ndarray], tab: np.ndarray, y: np.ndarray) -> dict:
+    """Patch-embedding, tabular and target standardisers + tabular missing-indicator columns from the given
+    (inner-training) observations only."""
     allp = np.concatenate(bags)
-    emb_mu, emb_sd = allp.mean(0), allp.std(0) + 1e-6
     with np.errstate(all="ignore"), warnings.catch_warnings():   # all-NaN columns (elements a lab never reports)
         warnings.simplefilter("ignore", RuntimeWarning)
         tab_mu, tab_sd = np.nanmean(tab, 0), np.nanstd(tab, 0)
-    tab_mu, tab_sd = np.nan_to_num(tab_mu), np.where(np.nan_to_num(tab_sd) > 0, np.nan_to_num(tab_sd), 1.0)
-    nan_cols = np.where(np.isnan(tab).any(0))[0]
-    y_mu, y_sd = float(y.mean()), float(y.std() + 1e-6)
+    return {"emb_mu": allp.mean(0), "emb_sd": allp.std(0) + 1e-6, "tab_mu": np.nan_to_num(tab_mu),
+            "tab_sd": np.where(np.nan_to_num(tab_sd) > 0, np.nan_to_num(tab_sd), 1.0),
+            "nan_cols": np.where(np.isnan(tab).any(0))[0], "y_mu": float(y.mean()), "y_sd": float(y.std() + 1e-6)}
 
-    heats = np.unique(bag_heat)
-    rng = np.random.default_rng(seed)
-    n_val = int(round(cfg["inner_val_frac"] * len(heats))) if len(heats) >= 3 else 0
-    val_heats = set(rng.choice(heats, max(n_val, 1), replace=False)) if n_val else set()
+
+def fit_mil(bags: list[np.ndarray], bag_heat: np.ndarray, tab: np.ndarray, y: np.ndarray, row_bag: np.ndarray,
+            seed: int, cfg: dict = MIL_CFG, device=None) -> FittedMIL:
+    """Fit on TRAINING data only (every argument belongs to the training fold). Early stopping on an inner split of
+    whole training heats; with < 3 training heats there is no inner split and min_epochs is used. With an inner
+    split, every standardiser is fitted on the inner-training heats only (inner-validation observations can change
+    the validation loss and the selected epoch, never the training statistics)."""
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+
+    val_heats = inner_val_heats(bag_heat, seed, cfg)
     row_heat = bag_heat[row_bag]
     tr_rows = np.where(~np.isin(row_heat, list(val_heats)))[0]
     va_rows = np.where(np.isin(row_heat, list(val_heats)))[0]
+    tr_bag_idx = [i for i, h in enumerate(bag_heat) if h not in val_heats]
+    st = fit_standardisers([bags[i] for i in tr_bag_idx], tab[tr_rows], y[tr_rows])
+    y_mu, y_sd = st["y_mu"], st["y_sd"]
 
-    model = AttentionMILRegressor(allp.shape[1], len(tab_mu) + len(nan_cols), cfg).to(device)
-    fm = FittedMIL(model, emb_mu, emb_sd, tab_mu, tab_sd, nan_cols, y_mu, y_sd, device, None)
+    model = AttentionMILRegressor(bags[0].shape[1], len(st["tab_mu"]) + len(st["nan_cols"]), cfg).to(device)
+    fm = FittedMIL(model, st["emb_mu"], st["emb_sd"], st["tab_mu"], st["tab_sd"], st["nan_cols"], y_mu, y_sd, device, None)
     X, M = fm._bags(bags)
     T = fm._tab(tab)
     Y = torch.from_numpy(((y - y_mu) / y_sd).astype(np.float32)).to(device)
@@ -674,7 +702,11 @@ def write_overlays(att_log: list, bags: dict) -> int:
 
 # ============================================================================ report
 def write_report(a: pd.DataFrame | None, b: pd.DataFrame | None, diag: pd.DataFrame | None,
-                 att: pd.DataFrame | None) -> None:
+                 att: pd.DataFrame | None, path: Path | None = None, provenance: str = "") -> Path:
+    """Write the markdown report to `path` (default: the combined REPORT, which needs both benchmarks)."""
+    path = path or REPORT
+    if path == REPORT and (a is None or b is None):
+        raise ValueError(f"{REPORT.name} is the combined report: it needs Benchmark A and B (run `all`)")
     md = lambda d: "```\n" + d.to_string(index=False, float_format=lambda v: f"{v:.3f}") + "\n```"
     lines = ["# v2 Phase 1.5: Gated Attention MIL over physical-scale DINOv2 (NETL + EPFL)\n",
              f"Frozen `{V10.MODEL_ID}` patch CLS embeddings at {TARGET_UM_PER_PX} um/px (src/10 patcher + cache). Gated "
@@ -682,6 +714,11 @@ def write_report(a: pd.DataFrame | None, b: pd.DataFrame | None, diag: pd.DataFr
              f"{MIL_CFG['dropout']}, patch dropout {MIL_CFG['patch_dropout']}, early stopping on an inner split of training "
              f"heats, {len(MIL_SEEDS)} seed(s) averaged). Attention-pooled and mean-pooled vectors go through the SAME "
              f"in-fold {N_PCS}-PC PCA + XGBoost. microns_per_px and lab are never features.\n"]
+    if path != REPORT:
+        lines.insert(1, f"**PARTIAL report** ({'Benchmark A only' if b is None else 'Benchmark B only'}); the combined "
+                        f"report is `{REPORT.name}` (`all`).\n")
+    if provenance:
+        lines.insert(1, provenance + "\n")
     inv_p = EPFL_IMG / "inventory.csv"
     if inv_p.exists():
         inv = pd.read_csv(inv_p)
@@ -708,8 +745,22 @@ def write_report(a: pd.DataFrame | None, b: pd.DataFrame | None, diag: pd.DataFr
                   "`eff_patches` = 1 / sum(a^2) (= n_patches for uniform attention); `norm_entropy` 1 = uniform.\n",
                   md(att.drop(columns=["top3"])), "\nTop-3 patches per bag:\n",
                   "\n".join(f"- {r.bag}: {r.top3}" for r in att.itertuples())]
-    REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {REPORT.relative_to(ROOT)}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"wrote {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
+    return path
+
+
+def provenance(argv: list[str]) -> str:
+    """Which code produced a report: the command, the SHA-256 of every script it executes (the WSL copy has no .git),
+    and M11_PROVENANCE (free text, e.g. the git revision + diff the scripts were copied from)."""
+    import hashlib
+    files = ["11_multilab_attention_mil.py", "10_physical_scale_vision.py", "07_v2_tmp_family_physics.py",
+             "06_v2_tabular_benchmark.py", "03_train_xgb.py"]
+    sums = ", ".join(f"{f[:2]} {hashlib.sha256(Path(__file__).with_name(f).read_bytes()).hexdigest()[:12]}"
+                     for f in files if Path(__file__).with_name(f).exists())
+    note = os.environ.get("M11_PROVENANCE", "").strip()
+    return (f"_Provenance: `python src/{Path(argv[0]).name} {' '.join(argv[1:])}`"
+            f"{' (V2_SMOKE)' if SMOKE else ''}; script sha256[:12]: {sums}" + (f"; {note}" if note else "") + "._")
 
 
 def main(argv: list[str]) -> int:
@@ -737,7 +788,7 @@ def main(argv: list[str]) -> int:
             print(diag.round(3).to_string(index=False))
             if "--overlays" in argv:
                 write_overlays(att, bags)
-        write_report(a, b, diag, att_df)
+        write_report(a, b, diag, att_df, path=report_path(cmd), provenance=provenance(argv))
         print(f"done in {time.perf_counter() - t0:.0f}s")
         return 0
     print(__doc__)

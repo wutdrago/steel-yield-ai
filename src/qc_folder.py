@@ -13,12 +13,13 @@ Exit code (the CSV is always written first): 0 = every image ok, 1 = at least on
 
 Examples
   python src/qc_folder.py data/raw_images/CPJ7 > qc_cpj7.csv
-  python src/qc_folder.py /data --out /out/qc.csv --overlays /out/overlays
+  python src/qc_folder.py /data --out /out/qc.csv --overlays /out/overlays   # CSV column overlay_file names each JPEG
   python src/qc_folder.py /data --microns-per-px 0.41 --cohort 100um_low_mag    # images without a scale bar
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from pathlib import Path
 
@@ -32,17 +33,39 @@ IMAGE_EXTS = {".bmp", ".tif", ".tiff", ".png", ".jpg", ".jpeg"}  # == 01_preproc
 
 
 def overlay_name(rel: str) -> str:
-    """Flat, collision-free overlay name: 'a/sample.tif' -> 'a__sample_tif.jpg' (keeps the extension, so
-    sample.tif and sample.png in one folder do not overwrite each other)."""
+    """Readable flat overlay name: 'a/sample.tif' -> 'a__sample_tif.jpg' (keeps the extension, so sample.tif and
+    sample.png in one folder do not overwrite each other). NOT injective on its own: 'a/sample.tif' and
+    'a__sample.tif' (or 'x.TIF' / 'x.tif' on a case-sensitive file system) give the same name; overlay_names()
+    resolves that for a whole batch."""
     stem, _, ext = rel.rpartition(".")
     return f"{stem.replace('/', '__')}_{ext.lower()}.jpg"
 
 
+def overlay_names(rels: list[str]) -> dict[str, str]:
+    """Overlay file name for every input of one batch, unique even on a case-insensitive file system (Windows,
+    macOS). Inputs whose readable name is unique keep it; every input of a colliding group gets the first 10 hex
+    digits of SHA-256(relative path) appended, so the name depends only on the input's own path, not on the
+    order or on which other files happen to be in the batch with it."""
+    base = {r: overlay_name(r) for r in rels}
+    groups: dict[str, list[str]] = {}
+    for r, n in base.items():
+        groups.setdefault(n.casefold(), []).append(r)
+    out = {}
+    for members in groups.values():
+        for r in members:
+            n = base[r]
+            out[r] = n if len(members) == 1 else f"{n[:-4]}_{hashlib.sha256(r.encode('utf-8')).hexdigest()[:10]}.jpg"
+    if len({n.casefold() for n in out.values()}) != len(out):   # a hashed name hit another input's readable name
+        raise RuntimeError("overlay name collision could not be resolved; rename the input files")
+    return out
+
+
 def qc_folder(folder: Path, upx: float | None, cohort: str | None, overlays: Path | None) -> pd.DataFrame:
     paths = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+    rels = [p.relative_to(folder).as_posix() for p in paths]
+    names = overlay_names(rels)   # one output file per input: no silent overwrite inside a batch
     rows = []
-    for i, path in enumerate(paths, 1):
-        rel = path.relative_to(folder).as_posix()
+    for i, (path, rel) in enumerate(zip(paths, rels), 1):
         print(f"[{i}/{len(paths)}] {rel}", file=sys.stderr)
         gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         if gray is None:
@@ -51,8 +74,9 @@ def qc_folder(folder: Path, upx: float | None, cohort: str | None, overlays: Pat
         res = P.analyze_micrograph(gray, path.stem, upx, cohort, keep_overlay=False)
         rows.append({"file": rel} | {k: v for k, v in res["qc"].items() if k != "overlay_path"})
         if overlays is not None and res["overlay"] is not None:
-            out = overlays / overlay_name(rel)
+            out = overlays / names[rel]
             out.parent.mkdir(parents=True, exist_ok=True)
+            rows[-1]["overlay_file"] = names[rel]
             if not cv2.imwrite(str(out), res["overlay"], [cv2.IMWRITE_JPEG_QUALITY, 85]):
                 rows[-1]["status"] = f"overlay write failed: {out}"
     return pd.DataFrame(rows, columns=None if rows else ["file", "status"])

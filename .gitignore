@@ -31,6 +31,7 @@ data/grain_masks/
 data/overlays/
 data/audit_*.png
 data/*.npz
+data/embeddings_micronet_cache/
 
 # large binaries anywhere (figures for the README live in reports/figures/, kept < 1 MB)
 *.pth

@@ -206,6 +206,71 @@ V2_SRC: dict[str, tuple[str, str]] = {
 }
 
 
+# Every bar of the error ladder is READ from a committed report table at run time (no copied numbers):
+# (bar label, split, report, exact heading line above the table, row filter, cohort, metric column).
+ABL06, M15 = "reports/v2_tabular_benchmark.md", "reports/v2_milestone15.md"
+TMP_HEAD = "### `comp_physics_ht` (06) vs `comp_physics_ht_tmp`"
+LADDER_COHORT, LADDER_METRIC = "broad_base", "macro_paper_MAE"
+LADDER_SPEC: list[tuple[str, str, str, str, dict]] = [
+    ("Predict the mean", "paper-grouped", ABL06, "### broad_base", {"model": "mean_baseline"}),
+    ("Composition + T", "paper-grouped", ABL06, "### broad_base", {"model": "comp_only"}),
+    ("+ physics descriptors", "paper-grouped", ABL06, "### broad_base", {"model": "comp_physics"}),
+    ("+ heat treatment", "paper-grouped", ABL06, "### broad_base", {"model": "comp_physics_ht"}),
+    ("+ TMP route", "paper-grouped", M15, TMP_HEAD, {"cohort": "broad_base", "model": "comp_physics_ht_tmp"}),
+    ("Random row split (leaky)", "random rows (leaky)", ABL06, "### broad_base", {"model": "LEAKY_random_rows(contrast_only)"}),
+]
+COHORT_SIZE = {"broad_base": ("1482", "313"), "strict_base": ("690", "161")}   # (n_rows, n_papers) per cohort
+
+
+def report_table(rel: str, heading: str) -> pd.DataFrame:
+    """The first markdown pipe table after the exact heading line `heading` in a committed report (cells as str)."""
+    lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+    i = [k for k, ln in enumerate(lines) if ln.strip() == heading]
+    if len(i) != 1:
+        raise ValueError(f"{rel}: heading {heading!r} found {len(i)} times")
+    k = i[0] + 1
+    while k < len(lines) and not lines[k].startswith("|"):
+        k += 1
+    rows = []
+    while k < len(lines) and lines[k].startswith("|"):
+        rows.append([c.strip() for c in lines[k].strip().strip("|").split("|")])
+        k += 1
+    if len(rows) < 3:
+        raise ValueError(f"{rel}: no table under {heading!r}")
+    return pd.DataFrame(rows[2:], columns=rows[0])
+
+
+def report_row(rel: str, heading: str, cohort: str, filt: dict) -> pd.Series:
+    """Exactly one row of a report table, checked to belong to `cohort` (by its cohort column or its row/paper counts)."""
+    t = report_table(rel, heading)
+    m = np.logical_and.reduce([t[c] == v for c, v in filt.items()])
+    if m.sum() != 1:
+        raise ValueError(f"{rel} {heading}: {filt} matches {int(m.sum())} rows")
+    row = t[m].iloc[0]
+    if "cohort" in row and row["cohort"] != cohort:
+        raise ValueError(f"{rel}: row {filt} is cohort {row['cohort']}, expected {cohort}")
+    if (row["n_rows"], row["n_papers"]) != COHORT_SIZE[cohort]:
+        raise ValueError(f"{rel}: row {filt} has {row['n_rows']} rows / {row['n_papers']} papers, not {cohort}")
+    return row
+
+
+def v2_ladder() -> pd.DataFrame:
+    """Chart data for the error ladder, one row per bar, with where each value was read from."""
+    out = []
+    for step, split, rel, heading, filt in LADDER_SPEC:
+        row = report_row(rel, heading, LADDER_COHORT, filt)
+        out.append({"step": step, "MPa": float(row[LADDER_METRIC]), "split": split, "cohort": LADDER_COHORT,
+                    "metric": LADDER_METRIC, "source": f"{rel} | {heading} | {filt['model']}"})
+    return pd.DataFrame(out)
+
+
+def v2_leak_gap(cohort: str) -> tuple[float, float]:
+    """(leaky random-row MAE, paper-grouped comp_physics_ht MAE) in row MAE from 06's ablation table."""
+    leaky = report_row(ABL06, f"### {cohort}", cohort, {"model": "LEAKY_random_rows(contrast_only)"})
+    grouped = report_row(ABL06, f"### {cohort}", cohort, {"model": "comp_physics_ht"})
+    return float(leaky["MAE"]), float(grouped["MAE"])
+
+
 def src(*keys: str) -> str:
     """Tooltip text: where a number comes from, quoted."""
     return "  \n".join(f"`{V2_SRC[k][0]}`: “{V2_SRC[k][1].strip('*| ')}”" for k in keys)
@@ -216,15 +281,22 @@ def render_v2() -> None:
     st.caption("Static summary of the committed v2 reports. Nothing is recomputed here; hover the ⓘ icons for the "
                "quoted source of each number. The sidebar controls only the v1 predictor.")
 
+    ladder = v2_ladder()
+    mpa = dict(zip(ladder.step, ladder.MPa))
+    comp, tmp = mpa["Composition + T"], mpa["+ TMP route"]
+    (lb, gb), (ls, gs) = v2_leak_gap("broad_base"), v2_leak_gap("strict_base")
+    gaps = sorted([gb - lb, gs - ls])
     kpis = [  # label, value, subtext, tooltip
         ("Open papers", "313", "benchmarked · 1,482 yield-strength rows (steel_pp_v1)",
          "Literature-extracted dataset, split strictly by paper (GroupKFold, 10 folds x 5 seeds).  \n" + src("broad")),
-        ("Processing gain", "−32 MPa", "heat treatment + TMP text (272 → 239.6); TMP step alone −12.0 MPa, Holm p 0.0028",
-         "Macro per-paper MAE, composition + T 272 → + physics + heat treatment + TMP 239.6 MPa. Heat treatment vs "
+        ("Processing gain", f"−{comp - tmp:.0f} MPa",
+         f"heat treatment + TMP text ({comp:.1f} → {tmp:.1f}); TMP step alone −12.0 MPa, Holm p 0.0028",
+         f"Macro per-paper MAE, composition + T {comp:.1f} → + physics + heat treatment + TMP {tmp:.1f} MPa. Heat treatment vs "
          "composition-only: −20.3 MPa (p 0.0005).  \n" + src("ladder", "ht", "tmp", "tmp_holm")),
-        ("Leakage mirage", "101–130", "MPa too optimistic with a random row split (row MAE 149 vs 250, 133 vs 263)",
-         "Same model, leaky random row split vs paper-grouped split: 149 vs 250 MPa (broad), 133 vs 263 MPa (strict).  \n"
-         + src("leak_broad", "leak_strict")),
+        ("Leakage mirage", f"{gaps[0]:.0f}–{gaps[1]:.0f}",
+         f"MPa too optimistic with a random row split (row MAE {lb:.0f} vs {gb:.0f}, {ls:.0f} vs {gs:.0f})",
+         f"Same model, leaky random row split vs paper-grouped split: {lb:.2f} vs {gb:.2f} MPa (broad), {ls:.2f} vs "
+         f"{gs:.2f} MPa (strict), row MAE from the ablation tables of `{ABL06}`.  \n" + src("leak_broad", "leak_strict")),
         ("Labs onboarded", "2", "NETL (837 BMPs) + EPFL 316L-Al in the open 3-table schema; offline Docker QC",
          "NETL 9 % Cr steels (exported and validated) and EPFL LPBF 316L-Al (8 clean conditions, 11 tensile tests).  \n"
          + src("netl_imgs", "epfl", "epfl_tests")),
@@ -234,25 +306,26 @@ def render_v2() -> None:
         col.caption(sub)
 
     st.markdown("#### Paper-grouped error ladder vs the random-split mirage")
-    ladder = pd.DataFrame([
-        ("Predict the mean", 343.0, "paper-grouped"), ("Composition + T", 272.0, "paper-grouped"),
-        ("+ physics descriptors", 266.0, "paper-grouped"), ("+ heat treatment", 252.0, "paper-grouped"),
-        ("+ TMP route", 239.6, "paper-grouped"), ("Random row split (leaky)", 178.9, "random rows (leaky)"),
-    ], columns=["step", "MPa", "split"])
-    ladder["step"] = ladder.step + " · " + ladder.MPa.map("{:g}".format)   # value in the axis label: themed text ink
+    ladder["step"] = ladder.step + " · " + ladder.MPa.map("{:.1f}".format)   # value in the axis label: themed text ink
     bars = alt.Chart(ladder).mark_bar(height=22, cornerRadiusEnd=4).encode(
         y=alt.Y("step:N", sort=None, title=None, axis=alt.Axis(labelLimit=220)),
-        x=alt.X("MPa:Q", title="Macro per-paper MAE, broad_base (MPa) - lower is better", scale=alt.Scale(domain=[0, 380])),
+        x=alt.X("MPa:Q", title=f"Macro per-paper MAE ({LADDER_METRIC}), {LADDER_COHORT} (MPa) - lower is better",
+                scale=alt.Scale(domain=[0, 380])),
         color=alt.Color("split:N", scale=alt.Scale(domain=["paper-grouped", "random rows (leaky)"], range=[BLUE, ORANGE]),
                         legend=alt.Legend(orient="top", title=None)),
         tooltip=[alt.Tooltip("step:N", title="model"), alt.Tooltip("MPa:Q", format=".1f", title="macro MAE (MPa)"),
-                 alt.Tooltip("split:N", title="validation")])
+                 alt.Tooltip("split:N", title="validation"), alt.Tooltip("source:N", title="read from")])
     st.altair_chart(bars.properties(height=alt.Step(38)), width="stretch")
     st.caption("A random row split lets rows from the same paper (same lab, same test machine, same steel family) sit in "
-               "train and test at once, so the model memorises papers: it scores 179 instead of 252 MPa here, and 149 vs "
-               "250 MPa in row MAE. Only paper-grouped splits measure how well the model transfers to a lab it has never seen.")
+               f"train and test at once, so the model memorises papers: it scores {mpa['Random row split (leaky)']:.0f} "
+               f"instead of {mpa['+ heat treatment']:.0f} MPa here, and {lb:.0f} vs {gb:.0f} MPa in row MAE. Paper-grouped "
+               "splits measure performance on papers the model has never seen. That is not a new-lab test: several papers "
+               "can come from one lab. Transfer to an unseen lab is only probed by the NETL/EPFL leave-one-lab-out "
+               "diagnostic (`reports/v2_multilab_attention_mil.md`), with two labs and no claim of generalisation.")
     with st.expander("Sources for this chart"):
-        st.markdown(src("ladder", "tmp", "leak_macro"))
+        st.markdown("Bars are read at run time from these report tables (cohort "
+                    f"`{LADDER_COHORT}`, column `{LADDER_METRIC}`):  \n"
+                    + "  \n".join(f"`{s}`" for s in ladder.source) + "  \n" + src("ladder", "tmp", "leak_macro"))
 
     st.markdown("#### Phase 1: physics and vision add-ons (pre-registered, Holm-corrected)")
     st.table(pd.DataFrame([
@@ -414,10 +487,10 @@ with tab_bench:
 - **Classical grain features** looked like a gain on all 22 heats (62.6 MPa), but the gain came entirely from three
   suspect-label heats (CPJ-4/5/6). Without them it ties: 31.7 vs 31.6 MPa.
 - **Frozen NASA MicroNet embeddings** failed the pre-registered pass criteria under all three photometric
-  normalizations. The only Wilcoxon-significant gain (all 22, 68.4 MPa, p 0.017) is no better than shuffled
-  embeddings (permutation p 0.095) and disappears on the clean 19.
+  normalizations. The best variant (stretch → noise-scaled denoise → histogram match, all 22: 68.3 MPa) misses
+  Wilcoxon significance (p 0.050; shuffled-embedding permutation p 0.048) and ties on the clean 19 (31.6 vs 31.6).
 - **Contrast leak:** once image-level correlation with raw contrast fell from 0.58 to 0.28, the image signal
-  without chemistry fell from 84.2 to 101.8 MPa MAE (temperature only: 95.2).
+  without chemistry fell from 84.2 to 97.4 MPa MAE (temperature only: 95.2).
 - **Decision:** end-to-end CNN fine-tuning (B2) was skipped. With 22 heats it would mostly learn imaging-session
   fingerprints.
 """)

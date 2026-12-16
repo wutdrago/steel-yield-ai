@@ -1,7 +1,6 @@
 """Tests for src/11_multilab_attention_mil.py. Synthetic tensors only; no data, no GPU, no DINOv2.
 
 Runs anywhere torch imports (python -m pytest tests -q): the Windows .venv has CPU torch, WSL has CUDA torch.
-The GatedAttentionPool contract tests fail until GatedAttentionPool.forward is implemented (TODO(human)).
 """
 from __future__ import annotations
 
@@ -184,3 +183,109 @@ def test_fit_mil_end_to_end_tiny():
     assert all(a.shape == (10,) and abs(a.sum() - 1) < 1e-5 for a in att)
     pred = fm.predict(bags, tab, np.arange(12))
     assert np.isfinite(pred).all()
+
+
+# ----------------------------------------------------------------------------- audit 905d370 finding 1: learning
+def _learnable_problem(n_heats=15, seed=0):
+    """Two rows (temperatures) per heat; y depends on a tabular column AND on how many bag patches carry signal."""
+    rng = np.random.default_rng(seed)
+    bags, heat, tab, y, row_bag = [], [], [], [], []
+    for i in range(n_heats):
+        n_sig = int(rng.integers(0, 5))
+        b = rng.standard_normal((8, D)).astype(np.float32) * 0.3
+        b[:n_sig, 0] += 3.0
+        bags.append(b)
+        heat.append(f"h{i:02d}")
+        for t in (0.0, 1.0):
+            x0 = rng.uniform(-1, 1)
+            tab.append([x0, t])
+            y.append(500.0 + 120.0 * x0 - 80.0 * t + 40.0 * n_sig)
+            row_bag.append(i)
+    return bags, np.array(heat), np.array(tab), np.array(y), np.array(row_bag)
+
+
+def test_fit_mil_actually_learns_through_the_production_loop():
+    """Deterministic CPU regression through fit_mil with the PRODUCTION config (MIL_CFG, inner early stopping):
+    the fitted model must explain most of the in-sample variance. At initialisation (or with the optimizer step
+    removed) predictions sit near the training mean and this fails."""
+    bags, heat, tab, y, rb = _learnable_problem()
+    fm = M.fit_mil(bags, heat, tab, y, rb, seed=0, device="cpu")
+    pred = fm.predict(bags, tab, rb)
+    mae, mae_mean = np.abs(pred - y).mean(), np.abs(y - y.mean()).mean()
+    assert np.isfinite(pred).all()
+    assert mae < 0.5 * mae_mean, (mae, mae_mean, fm.best_epoch)
+    assert fm.best_epoch > 1
+    again = M.fit_mil(bags, heat, tab, y, rb, seed=0, device="cpu").predict(bags, tab, rb)
+    np.testing.assert_allclose(again, pred, rtol=0, atol=1e-3)        # deterministic on CPU
+
+
+# ----------------------------------------------------------------------------- audit finding 4: inner split
+def test_inner_validation_observations_never_change_training_statistics():
+    """Change ONLY inner-validation observations (their targets, tabular values and patch embeddings): every
+    fitted standardiser must stay identical (validation loss / selected epoch may legitimately change)."""
+    bags, heat, tab, y, rb = _learnable_problem(n_heats=15)
+    val = M.inner_val_heats(heat, seed=1)
+    assert len(val) == 3 and val == M.inner_val_heats(heat[::-1].copy(), seed=1)   # observation-free split
+    vrows = np.isin(heat[rb], list(val))
+    bags2 = [b * 7.0 + 50.0 if h in val else b for b, h in zip(bags, heat)]
+    tab2, y2 = tab.copy(), y.copy()
+    tab2[vrows, 0] = 40.0
+    tab2[vrows, 1] = np.nan                       # new missingness in validation rows only
+    y2[vrows] += 5000.0
+    cfg = {**M.MIL_CFG, "max_epochs": 25, "min_epochs": 5}
+    f1 = M.fit_mil(bags, heat, tab, y, rb, seed=1, cfg=cfg, device="cpu")
+    f2 = M.fit_mil(bags2, heat, tab2, y2, rb, seed=1, cfg=cfg, device="cpu")
+    for k in ("emb_mu", "emb_sd", "tab_mu", "tab_sd", "tab_cols_nan"):
+        np.testing.assert_array_equal(getattr(f1, k), getattr(f2, k), err_msg=k)
+    assert (f1.y_mu, f1.y_sd) == (f2.y_mu, f2.y_sd)
+    tr = ~vrows
+    assert f1.y_mu == pytest.approx(y[tr].mean()) and f1.y_sd == pytest.approx(y[tr].std() + 1e-6)
+
+
+def test_no_inner_split_uses_all_training_observations():
+    bags, heat, tab, y, rb = _learnable_problem(n_heats=2)
+    assert M.inner_val_heats(heat, seed=0) == set()
+    fm = M.fit_mil(bags, heat, tab, y, rb, seed=0, cfg={**M.MIL_CFG, "min_epochs": 3}, device="cpu")
+    assert fm.y_mu == pytest.approx(y.mean()) and fm.best_epoch == 3
+
+
+# ----------------------------------------------------------------------------- audit finding 6: partial reports
+def _fake_benchmarks(monkeypatch, tmp_path):
+    import pandas as pd
+    a = pd.DataFrame([{"setting": "low_mag_all_22", "attn_macro": 11.0, "mean_macro": 12.0}])
+    b = pd.DataFrame([{"split": "LOHO", "scope": "all", "attn_macro": 21.0}])
+    diag = pd.DataFrame([{"diagnostic": "contrast_rho", "scope": "NETL", "max_abs_rho": 0.5}])
+    monkeypatch.setattr(M, "torch", object())                     # main() only checks that torch imported
+    monkeypatch.setattr(M, "REPORT", tmp_path / "reports" / "v2_multilab_attention_mil.md")
+    monkeypatch.setattr(M, "netl_bags", lambda: {"H1": {"heat": "H1"}})
+    monkeypatch.setattr(M, "epfl_bags", lambda: {})
+    monkeypatch.setattr(M, "benchmark_a", lambda bags: (a, []))
+    monkeypatch.setattr(M, "benchmark_b", lambda bags: (b, diag, []))
+    monkeypatch.setattr(M, "attention_summary", lambda att, bags: pd.DataFrame(columns=["bag", "top3"]))
+    monkeypatch.setattr(M, "tabular_modules", lambda: (None, type("m06", (), {"OUT": tmp_path / "models"}), None))
+    monkeypatch.setattr(M, "EPFL_IMG", tmp_path / "no_inventory")
+    (tmp_path / "reports").mkdir()
+
+
+@pytest.mark.parametrize("cmd,marker,absent", [("netl", "Benchmark A", "Benchmark B"), ("multilab", "Benchmark B", "Benchmark A")])
+def test_partial_command_keeps_the_combined_report(tmp_path, monkeypatch, cmd, marker, absent):
+    _fake_benchmarks(monkeypatch, tmp_path)
+    assert M.main(["11.py", "all"]) == 0
+    combined = M.REPORT.read_text(encoding="utf-8")
+    assert "Benchmark A" in combined and "Benchmark B" in combined and "Provenance" in combined
+    assert M.main(["11.py", cmd]) == 0
+    assert M.REPORT.read_text(encoding="utf-8") == combined            # untouched
+    part = M.report_path(cmd)
+    assert part != M.REPORT and part.parent == M.REPORT.parent and part.name.startswith("_")
+    text = part.read_text(encoding="utf-8")
+    assert "PARTIAL report" in text and f"## {marker}" in text and f"## {absent}" not in text
+    other = M.report_path({"netl": "multilab", "multilab": "netl"}[cmd])
+    assert not other.exists()                                           # one partial never writes the other
+
+
+def test_combined_report_refuses_half_the_results(tmp_path, monkeypatch):
+    import pandas as pd
+    monkeypatch.setattr(M, "REPORT", tmp_path / "r.md")
+    with pytest.raises(ValueError, match="combined report"):
+        M.write_report(pd.DataFrame([{"x": 1}]), None, None, None)
+    assert not (tmp_path / "r.md").exists()

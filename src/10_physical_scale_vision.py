@@ -581,7 +581,7 @@ def headline(b2: pd.DataFrame, con: pd.DataFrame | None) -> list[str]:
         h = con[con.level == "heat"].max_abs_rho.max()
         i = con[con.level == "image"].max_abs_rho.max()
         out.append(f"- Contrast confound: max |rho| of DINOv2 PCs vs raw image mean/std = {i:.2f} (image) / {h:.2f} (heat); "
-                   "v1 B1 stretch had 0.58 / 0.64, v1 `reordered` 0.28 / 0.48.")
+                   "v1 B1 stretch had 0.58 / 0.64, v1 `reordered` 0.28 / 0.47.")
     return out
 
 

@@ -21,12 +21,12 @@ Cohort: 100 µm low-magnification micrographs (CPJ + P92 + TAF; 22 heats, 221 te
 | **Tabular XGBoost** (composition + temperature) | 70.8 | **31.6** | **0.917** | baseline |
 | + classical grain features (02, 8 heat medians) | 62.6 | 31.7 | 0.916 | the gain exists only while CPJ-4/5/6 are in training |
 | + MicroNet B1 · percentile stretch | 69.4 | 31.6 | 0.910 | no better than shuffled (perm. p 0.19 / 0.33) |
-| + MicroNet B1 · fixed denoise + histogram match | 70.4 | 33.4 | 0.906 | contrast leak *worse* (\|ρ\| 0.91) |
-| + MicroNet B1 · stretch → noise-scaled denoise → histogram match | 68.4 | 32.0 | 0.914 | leak closed (\|ρ\| 0.28); Wilcoxon p 0.017 on all 22, but perm. p 0.095 and worse on clean 19 |
+| + MicroNet B1 · fixed denoise + histogram match | 71.0 | 31.5 | 0.917 | contrast leak *worse* (\|ρ\| 0.93); no gain (Wilcoxon p 0.73 / 0.86) |
+| + MicroNet B1 · stretch → noise-scaled denoise → histogram match | 68.3 | 31.6 | 0.915 | leak mostly closed (\|ρ\| 0.28 image / 0.47 heat); all 22: Wilcoxon p 0.050, perm. p 0.048; ties on clean 19 (p 0.54) |
 | control: raw brightness + contrast only | 71.3 | 32.6 | 0.902 | — |
-| control: shuffled MicroNet (20 runs) | 71.0 ± 1.3 | 32.0 ± 1.1 | 0.917 | — |
+| control: shuffled MicroNet (20 runs, reordered) | 71.3 ± 1.7 | 32.2 ± 1.0 | 0.916 | — |
 
-**No-chemistry diagnostic** (temperature only ± MicroNet): temperature-only scores 95.2 / 75.4 MPa. The best image variant reaches 84.2 / 69.3 MPa with the stretch normalization, but that edge disappears once the contrast leak is closed: 101.8 / 75.7 MPa, no better than temperature alone.
+**No-chemistry diagnostic** (temperature only ± MicroNet): temperature-only scores 95.2 / 75.4 MPa. The best image variant reaches 84.2 / 69.3 MPa with the stretch normalization, but that edge shrinks once the contrast leak is closed: 97.4 / 71.0 MPa, worse than temperature alone on all 22 heats and not significantly better on the clean 19 (Wilcoxon p 0.65).
 
 **Both magnification cohorts (32 heats, 250 tests):** tabular 62.1 MPa MAE (R² 0.816); without CPJ-4/5/6, 35.7 MPa (R² 0.936). Grain features again give no significant gain (Wilcoxon p 0.88 / 0.52).
 
@@ -93,7 +93,7 @@ flowchart LR
 2. **Heat-level leakage.** One heat contributes 22–50 micrographs and up to 25 tensile tests at different temperatures. A random image- or row-level split puts the same steel in both train and test. All validation is **leave-one-heat-out** (`GroupKFold`, `n_splits = n_heats`, grouped by `Alloy`); for example, the folders `HR61-B` and `HR61-B2` are the same heat. Grain features are also aggregated per heat first, so a 50-image heat doesn't outweigh a 22-image one.
 3. **Missingness as a family flag.** B, N and O are blank in 100 % of the HR rows and filled for CPJ/P92/TAF. In the 32-heat model, **boron ranked #2 by mean |SHAP|**, but it is acting as an "is HR" switch learned through XGBoost's missing-value branch, not as chemistry.
 4. **The CPJ-4/5/6 fingerprint illusion.** Adding grain features cut the 22-heat MAE from 70.8 to 62.6 MPa, which looked like a 12 % gain. Three heats (CPJ-4/5/6) are the only alloys whose strength *rises* 53–82 % above room temperature between 100 and 550 °C. CPJ-4's two room-temperature replicates differ by 71 % in UTS, against a median replicate spread of 0.5 %. Retrained without them, tabular and tabular + grain **tie at 31.6 vs 31.7 MPa**. The heat-median features had been acting as heat fingerprints that let the trees isolate these heats. No error could be *proven*: YS < UTS in every row, and the sources are silent on per-alloy processing. So the heats stay in the main benchmark, with the with/without comparison reported.
-5. **The contrast leak, and how it was closed.** Frozen MicroNet embeddings correlated with raw image contrast at ρ = 0.64, even after a 1–99 % percentile stretch. A fixed-strength denoise before histogram matching made it *worse* (ρ = 0.91), because the denoise was contrast-dependent. Only **stretch → noise-scaled non-local-means → histogram match** brought image-level |ρ| down to 0.28. As the leak closed, the apparent no-chemistry image signal disappeared, from 84.2 to 101.8 MPa against 95.2 for temperature only. The dataset authors noted that the raw SEM images "have low contrast with biased brightness" (Pei et al. 2021).
+5. **The contrast leak, and how it was closed.** Frozen MicroNet embeddings correlated with raw image contrast at ρ = 0.64, even after a 1–99 % percentile stretch. A fixed-strength denoise before histogram matching made it *worse* (ρ = 0.93), because the denoise was contrast-dependent. Only **stretch → noise-scaled non-local-means → histogram match** brought image-level |ρ| down to 0.28. As the leak closed, the apparent no-chemistry image signal faded, from 84.2 to 97.4 MPa against 95.2 for temperature only (all 22 heats). The dataset authors noted that the raw SEM images "have low contrast with biased brightness" (Pei et al. 2021).
 
 ---
 

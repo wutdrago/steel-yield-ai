@@ -13,19 +13,19 @@ Cohort: 100 µm low-mag micrographs (CPJ + P92 + TAF). Views: **all22** = all 22
 | + MicroNet B1 [percentile stretch] | all22 | 69.4 | 119.2 | 0.687 | 15/22 | 0.176 |  | 0.190 | 0.64 | 04 b1 stretch |
 | control: raw brightness + contrast only | all22 | 71.3 | 120.6 | 0.679 | 12/22 | 0.975 |  |  |  | 04 b1 stretch |
 | control: shuffled MicroNet [percentile stretch] | all22 | 71.5 | 118.7 | 0.690 |  |  | 1.84 |  |  | 04 b1 stretch |
-| + MicroNet B1 [fixed denoise + hist. match] | all22 | 70.4 | 117.6 | 0.695 | 15/22 | 0.463 |  | 0.333 | 0.91 | 04 b1 histmatch |
-| control: shuffled MicroNet [fixed denoise + hist. match] | all22 | 70.9 | 118.4 | 0.691 |  |  | 1.53 |  |  | 04 b1 histmatch |
-| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | all22 | 68.4 | 114.8 | 0.710 | 15/22 | 0.017 |  | 0.095 | 0.48 | 04 b1 reordered |
-| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | all22 | 71.0 | 118.3 | 0.691 |  |  | 1.33 |  |  | 04 b1 reordered |
+| + MicroNet B1 [fixed denoise + hist. match] | all22 | 71.0 | 118.1 | 0.693 | 14/22 | 0.726 |  | 0.429 | 0.93 | 04 b1 histmatch |
+| control: shuffled MicroNet [fixed denoise + hist. match] | all22 | 71.0 | 118.5 | 0.691 |  |  | 1.44 |  |  | 04 b1 histmatch |
+| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | all22 | 68.3 | 114.0 | 0.714 | 14/22 | 0.050 |  | 0.048 | 0.47 | 04 b1 reordered |
+| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | all22 | 71.3 | 118.4 | 0.691 |  |  | 1.67 |  |  | 04 b1 reordered |
 | Tabular XGBoost (composition + temperature) | clean19 | 31.6 | 50.9 | 0.917 |  |  |  |  |  | 03 |
 | + classical grain features (8 heat medians) | clean19 | 31.7 | 51.3 | 0.916 | 11/19 | 0.953 |  |  |  | 03 |
 | + MicroNet B1 [percentile stretch] | clean19 | 31.6 | 53.1 | 0.910 | 10/19 | 0.541 |  | 0.333 | 0.64 | 04 b1 stretch |
 | control: raw brightness + contrast only | clean19 | 32.6 | 55.2 | 0.902 | 9/19 | 0.651 |  |  |  | 04 b1 stretch |
 | control: shuffled MicroNet [percentile stretch] | clean19 | 32.4 | 51.3 | 0.916 |  |  | 1.19 |  |  | 04 b1 stretch |
-| + MicroNet B1 [fixed denoise + hist. match] | clean19 | 33.4 | 54.2 | 0.906 | 7/19 | 0.080 |  | 0.905 | 0.91 | 04 b1 histmatch |
-| control: shuffled MicroNet [fixed denoise + hist. match] | clean19 | 32.3 | 51.3 | 0.916 |  |  | 0.86 |  |  | 04 b1 histmatch |
-| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | clean19 | 32.0 | 51.8 | 0.914 | 12/19 | 0.679 |  | 0.476 | 0.48 | 04 b1 reordered |
-| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | clean19 | 32.0 | 51.0 | 0.917 |  |  | 1.10 |  |  | 04 b1 reordered |
+| + MicroNet B1 [fixed denoise + hist. match] | clean19 | 31.5 | 51.0 | 0.917 | 10/19 | 0.860 |  | 0.143 | 0.93 | 04 b1 histmatch |
+| control: shuffled MicroNet [fixed denoise + hist. match] | clean19 | 32.4 | 51.4 | 0.915 |  |  | 0.90 |  |  | 04 b1 histmatch |
+| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | clean19 | 31.6 | 51.6 | 0.915 | 9/19 | 0.541 |  | 0.238 | 0.47 | 04 b1 reordered |
+| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | clean19 | 32.2 | 51.1 | 0.916 |  |  | 1.03 |  |  | 04 b1 reordered |
 
 ## no_chemistry (temperature only)
 
@@ -34,17 +34,17 @@ Cohort: 100 µm low-mag micrographs (CPJ + P92 + TAF). Views: **all22** = all 22
 | Temperature only | all22 | 95.2 | 135.1 | 0.598 |  |  |  |  |  | 04 b1 stretch |
 | + MicroNet B1 [percentile stretch] | all22 | 84.2 | 141.3 | 0.560 | 16/22 | 0.113 |  | 0.048 | 0.64 | 04 b1 stretch |
 | control: shuffled MicroNet [percentile stretch] | all22 | 120.3 | 157.6 | 0.447 |  |  | 13.79 |  |  | 04 b1 stretch |
-| + MicroNet B1 [fixed denoise + hist. match] | all22 | 94.7 | 133.0 | 0.611 | 13/22 | 0.775 |  | 0.048 | 0.91 | 04 b1 histmatch |
-| control: shuffled MicroNet [fixed denoise + hist. match] | all22 | 120.4 | 157.8 | 0.447 |  |  | 12.98 |  |  | 04 b1 histmatch |
-| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | all22 | 101.8 | 135.3 | 0.596 | 11/22 | 1.000 |  | 0.143 | 0.48 | 04 b1 reordered |
-| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | all22 | 117.8 | 154.0 | 0.473 |  |  | 11.11 |  |  | 04 b1 reordered |
+| + MicroNet B1 [fixed denoise + hist. match] | all22 | 88.8 | 123.0 | 0.667 | 12/22 | 0.633 |  | 0.048 | 0.93 | 04 b1 histmatch |
+| control: shuffled MicroNet [fixed denoise + hist. match] | all22 | 121.9 | 159.1 | 0.437 |  |  | 14.85 |  |  | 04 b1 histmatch |
+| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | all22 | 97.4 | 138.2 | 0.579 | 11/22 | 0.975 |  | 0.095 | 0.47 | 04 b1 reordered |
+| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | all22 | 117.5 | 152.6 | 0.482 |  |  | 12.16 |  |  | 04 b1 reordered |
 | Temperature only | clean19 | 75.4 | 98.8 | 0.687 |  |  |  |  |  | 04 b1 stretch |
 | + MicroNet B1 [percentile stretch] | clean19 | 69.3 | 105.6 | 0.642 | 13/19 | 0.441 |  | 0.095 | 0.64 | 04 b1 stretch |
 | control: shuffled MicroNet [percentile stretch] | clean19 | 97.0 | 127.2 | 0.474 |  |  | 13.01 |  |  | 04 b1 stretch |
-| + MicroNet B1 [fixed denoise + hist. match] | clean19 | 72.4 | 105.8 | 0.641 | 11/19 | 0.738 |  | 0.190 | 0.91 | 04 b1 histmatch |
-| control: shuffled MicroNet [fixed denoise + hist. match] | clean19 | 92.0 | 119.4 | 0.534 |  |  | 16.19 |  |  | 04 b1 histmatch |
-| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | clean19 | 75.7 | 109.4 | 0.616 | 11/19 | 0.922 |  | 0.238 | 0.48 | 04 b1 reordered |
-| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | clean19 | 88.9 | 116.8 | 0.551 |  |  | 19.76 |  |  | 04 b1 reordered |
+| + MicroNet B1 [fixed denoise + hist. match] | clean19 | 71.1 | 105.2 | 0.645 | 13/19 | 0.768 |  | 0.143 | 0.93 | 04 b1 histmatch |
+| control: shuffled MicroNet [fixed denoise + hist. match] | clean19 | 94.5 | 122.8 | 0.505 |  |  | 18.20 |  |  | 04 b1 histmatch |
+| + MicroNet B1 [stretch + noise-scaled denoise + hist. match] | clean19 | 71.0 | 100.6 | 0.676 | 11/19 | 0.651 |  | 0.095 | 0.47 | 04 b1 reordered |
+| control: shuffled MicroNet [stretch + noise-scaled denoise + hist. match] | clean19 | 92.8 | 122.4 | 0.508 |  |  | 20.13 |  |  | 04 b1 reordered |
 
 ## all_32_heats (both cohorts)
 

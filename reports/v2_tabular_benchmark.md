@@ -238,10 +238,10 @@ Per-heat Wilcoxon (joint vs baselines):
 | broad_agg_rows_unique_per_state | 5 | pass |
 | broad_agg_states_disjoint_from_strict | 5 | pass |
 | aux_is_steelbench_only | 753 | pass |
-| aux_papers_not_in_steel_pp | 1 | pass |
+| aux_grade_ids_disjoint_from_steel_pp_source_ids | 1 | pass |
 | paper_disjoint_train_test | 900 | pass |
 | every_row_predicted_once_per_seed | 100 | pass |
-| aux_papers_never_in_test | 100 | pass |
+| aux_grade_ids_disjoint_from_test_source_ids | 100 | pass |
 | conformal_cal_proper_test_papers_disjoint | 100 | pass |
 | conformal_every_row_has_interval | 10 | pass |
 | no_netl_heat_id_in_steel_pp_text | 32 | pass |
@@ -255,7 +255,7 @@ Per-heat Wilcoxon (joint vs baselines):
 
 - steel_pp values are literature-extracted (CC BY 4.0): heat-treatment text is parsed with regexes (coverage in `feature_coverage.csv`, unparsed sample in `ht_unparsed_sample.csv`).
 - NETL id overlap with steel_pp text: 0 hits. Related 9Cr/T92/P92 states exist (111 states, 15 papers): same grade family, independent measurements.
-- steelbench aux ids are grade-level (`steelbench:<grade_id>`), not paper ids: `aux_papers_not_in_steel_pp` only checks ID-string disjointness and cannot rule out that SteelBench and steel_pp draw on the same underlying papers. SteelBench aux did not improve performance and is not used in the winning model (`comp_physics_ht`).
+- steelbench aux ids are grade-level (`steelbench:<grade_id>`), not paper ids: `aux_grade_ids_disjoint_from_steel_pp_source_ids` and `aux_grade_ids_disjoint_from_test_source_ids` only check ID-string disjointness; whether SteelBench and steel_pp draw on the same underlying papers is unknown (not tested). SteelBench aux did not improve performance and is not used in the winning model (`comp_physics_ht`).
 - steelbench `EMK_spec` values are specification values at room temperature (test T set to 23 C); test T of unspecified rows is NaN.
 - Conformal intervals are marginal over papers, not conditional on temperature or strength; see the RT / elevated rows.
 - Exploratory: the `netl_only_comp_only` control (and the physics-descriptor gain on NETL it isolates) was added after seeing the first joint results; it was not pre-specified, so its p-values are uncorrected for multiple comparisons.

@@ -7,7 +7,7 @@ Frozen `facebook/dinov2-small` @ `ed25f3a` (CLS), patches 224 px at a fixed phys
 - clean_29: -1.7 MPa macro MAE (19 heats better / 10 worse, 19/29 heats have patches), Wilcoxon p 0.190; shuffled-embedding control mean +1.9 MPa.
 - low_mag_all_22: -6.5 MPa macro MAE (14 heats better / 8 worse, 22/22 heats have patches), Wilcoxon p 0.063; shuffled-embedding control mean -2.9 MPa.
 - low_mag_clean_19: -2.1 MPa macro MAE (12 heats better / 7 worse, 19/19 heats have patches), Wilcoxon p 0.312; shuffled-embedding control mean +2.1 MPa.
-- Contrast confound: max |rho| of DINOv2 PCs vs raw image mean/std = 0.33 (image) / 0.43 (heat); v1 B1 stretch had 0.58 / 0.64, v1 `reordered` 0.28 / 0.48.
+- Contrast confound: max |rho| of DINOv2 PCs vs raw image mean/std = 0.33 (image) / 0.43 (heat); v1 B1 stretch had 0.58 / 0.64, v1 `reordered` 0.28 / 0.47.
 
 **Benchmark 1 (UHCSDB) not run:** the NIST original micrographs (hdl 11256/940) were unreachable (404/502 to scripts and browsers on 2026-12-15), and the only local copy failed the unscaled-image audit below.
 
