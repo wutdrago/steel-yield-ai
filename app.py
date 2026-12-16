@@ -171,8 +171,125 @@ if blank_family:
     sb.caption(f"Blank {', '.join(blank_family)}: in training these were blank only for the HR family, "
                "so the model reads blanks there as 'HR-like'.")
 
+# ---------------------------------------------------------------- v2 research tab (static: committed reports only)
+REPO_URL = "https://github.com/wutdrago/steel-yield-ai"
+# Every number on the v2 tab, quoted verbatim from a committed file. The app never reads data/external/ or imports a
+# training stack; tests/test_app_smoke.py asserts each excerpt still occurs in its file (re-run a benchmark -> update).
+V2_SRC: dict[str, tuple[str, str]] = {
+    "broad": ("reports/v2_tabular_benchmark.md", "**broad_base** (1482 rows, 313 papers)"),
+    "ladder": ("reports/v2_tabular_benchmark.md", "predict-mean 343 -> composition + T 272 -> + physics 266 -> + heat treatment 252"),
+    "ht": ("reports/v2_tabular_benchmark.md", "Heat-treatment features vs composition-only: -20.3 MPa (Wilcoxon p = 0.0005)"),
+    "tmp": ("reports/v2_milestone15.md", "macro per-paper MAE 251.6 -> 239.6 MPa"),
+    "tmp_holm": ("reports/v2_milestone15.md", "| broad_base | comp_physics_ht_tmp vs comp_physics_ht | 313 | -12.0443 | 186 | 127 | 0.0014 | 0.0028 |"),
+    "leak_strict": ("reports/v2_tabular_benchmark.md", "MAE 133 vs 263 with paper grouping"),
+    "leak_broad": ("reports/v2_tabular_benchmark.md", "MAE 149 vs 250 with paper grouping"),
+    "leak_macro": ("reports/v2_tabular_benchmark.md", "| LEAKY_random_rows(contrast_only) | 1482 | 313 | 149.23 | 0.68 | 217.24 | 0.73 | 178.91 |"),
+    "conf_strict": ("reports/v2_milestone15.md", "coverage 0.897 / 0.906 / 0.907"),
+    "conf_broad": ("reports/v2_milestone15.md", "coverage 0.892 / 0.893 / 0.891"),
+    "phys7": ("reports/v2_milestone15.md", "**Pre-registered physics_7** (8 tests, Holm): 0 significant after correction."),
+    "phys7_netl": ("reports/v2_milestone15.md", "NETL all_32: -12.3 MPa macro (p 0.007, Holm 0.055"),
+    "calphad": ("reports/v2_calphad_physics.md", "**Verdict: 0/3 pre-specified tests significant after Holm.**"),
+    "calphad_pp": ("reports/v2_calphad_physics.md", "steel_pp broad_base|base_comp_ht_tmp: -0.7 MPa macro MAE"),
+    "calphad_netl": ("reports/v2_calphad_physics.md", "NETL all_32: -8.1 MPa macro MAE (19 heats better / 13 worse), Wilcoxon p 0.129"),
+    "calphad_keys_pp": ("reports/v2_calphad_physics.md", "steel_pp broad_base  1482          678"),
+    "calphad_keys_netl": ("reports/v2_calphad_physics.md", "NETL   250          133"),
+    "vision": ("reports/v2_physical_scale_vision.md", "**Benchmark 2 verdict: 0/2 primary tests significant after Holm.**"),
+    "vision_all32": ("reports/v2_physical_scale_vision.md", "all_32: -3.5 MPa macro MAE (20 heats better / 12 worse, 22/32 heats have patches), Wilcoxon p 0.062"),
+    "vision_mae": ("reports/v2_physical_scale_vision.md", "63.838386 61.018720"),
+    "vision_rho": ("reports/v2_physical_scale_vision.md", "0.33 (image) / 0.43 (heat); v1 B1 stretch had 0.58 / 0.64"),
+    "audit_n": ("reports/v2_physical_scale_vision.md", "24522 particles in 374 spheroidite"),
+    "audit_iso": ("reports/v2_physical_scale_vision.md", "as_is -0.058, stretch_y_1.078 +0.002"),
+    "audit_frame": ("reports/v2_physical_scale_vision.md", "frame size [(481, 645)] is not the documented (484, 645)"),
+    "netl_imgs": ("README.md", "837 BMPs, 33 folders"),
+    "epfl": ("CLAUDE.md", "the 8 clean conditions only"),
+    "epfl_tests": ("CLAUDE.md", "-> **11 tests**"),
+}
+
+
+def src(*keys: str) -> str:
+    """Tooltip text: where a number comes from, quoted."""
+    return "  \n".join(f"`{V2_SRC[k][0]}`: “{V2_SRC[k][1].strip('*| ')}”" for k in keys)
+
+
+def render_v2() -> None:
+    st.subheader("v2: does anything beat composition + processing text across 313 independent papers?")
+    st.caption("Static summary of the committed v2 reports. Nothing is recomputed here; hover the ⓘ icons for the "
+               "quoted source of each number. The sidebar controls only the v1 predictor.")
+
+    kpis = [  # label, value, subtext, tooltip
+        ("Open papers", "313", "benchmarked · 1,482 yield-strength rows (steel_pp_v1)",
+         "Literature-extracted dataset, split strictly by paper (GroupKFold, 10 folds x 5 seeds).  \n" + src("broad")),
+        ("Processing gain", "−32 MPa", "heat treatment + TMP text (272 → 239.6); TMP step alone −12.0 MPa, Holm p 0.0028",
+         "Macro per-paper MAE, composition + T 272 → + physics + heat treatment + TMP 239.6 MPa. Heat treatment vs "
+         "composition-only: −20.3 MPa (p 0.0005).  \n" + src("ladder", "ht", "tmp", "tmp_holm")),
+        ("Leakage mirage", "101–130", "MPa too optimistic with a random row split (row MAE 149 vs 250, 133 vs 263)",
+         "Same model, leaky random row split vs paper-grouped split: 149 vs 250 MPa (broad), 133 vs 263 MPa (strict).  \n"
+         + src("leak_broad", "leak_strict")),
+        ("Labs onboarded", "2", "NETL (837 BMPs) + EPFL 316L-Al in the open 3-table schema; offline Docker QC",
+         "NETL 9 % Cr steels (exported and validated) and EPFL LPBF 316L-Al (8 clean conditions, 11 tensile tests).  \n"
+         + src("netl_imgs", "epfl", "epfl_tests")),
+    ]
+    for col, (label, value, sub, tip) in zip(st.columns(4), kpis):
+        col.metric(label, value, help=tip)
+        col.caption(sub)
+
+    st.markdown("#### Paper-grouped error ladder vs the random-split mirage")
+    ladder = pd.DataFrame([
+        ("Predict the mean", 343.0, "paper-grouped"), ("Composition + T", 272.0, "paper-grouped"),
+        ("+ physics descriptors", 266.0, "paper-grouped"), ("+ heat treatment", 252.0, "paper-grouped"),
+        ("+ TMP route", 239.6, "paper-grouped"), ("Random row split (leaky)", 178.9, "random rows (leaky)"),
+    ], columns=["step", "MPa", "split"])
+    ladder["step"] = ladder.step + " · " + ladder.MPa.map("{:g}".format)   # value in the axis label: themed text ink
+    bars = alt.Chart(ladder).mark_bar(height=22, cornerRadiusEnd=4).encode(
+        y=alt.Y("step:N", sort=None, title=None, axis=alt.Axis(labelLimit=220)),
+        x=alt.X("MPa:Q", title="Macro per-paper MAE, broad_base (MPa) - lower is better", scale=alt.Scale(domain=[0, 380])),
+        color=alt.Color("split:N", scale=alt.Scale(domain=["paper-grouped", "random rows (leaky)"], range=[BLUE, ORANGE]),
+                        legend=alt.Legend(orient="top", title=None)),
+        tooltip=[alt.Tooltip("step:N", title="model"), alt.Tooltip("MPa:Q", format=".1f", title="macro MAE (MPa)"),
+                 alt.Tooltip("split:N", title="validation")])
+    st.altair_chart(bars.properties(height=alt.Step(38)), width="stretch")
+    st.caption("A random row split lets rows from the same paper (same lab, same test machine, same steel family) sit in "
+               "train and test at once, so the model memorises papers: it scores 179 instead of 252 MPa here, and 149 vs "
+               "250 MPa in row MAE. Only paper-grouped splits measure how well the model transfers to a lab it has never seen.")
+    with st.expander("Sources for this chart"):
+        st.markdown(src("ladder", "tmp", "leak_macro"))
+
+    st.markdown("#### Phase 1: physics and vision add-ons (pre-registered, Holm-corrected)")
+    st.table(pd.DataFrame([
+        {"study": "Milestone 1.5 · 7 physics descriptors", "what was added": "CE, Ms, Cr/Ni equivalents, solid solution, MX formers, total alloy",
+         "best effect": "NETL all_32 −12.3 MPa (p 0.007, Holm 0.055)", "Holm-significant": "0 / 8",
+         "note": "Conformal 90 % intervals cover 89–91 % of rows (strict 0.897–0.907, broad 0.891–0.893)"},
+        {"study": "Track A · CALPHAD (pycalphad, MatCalc TDB)", "what was added": "equilibrium phase fractions at the heat-treatment temperatures, 811 states (678 steel_pp + 133 NETL)",
+         "best effect": "steel_pp −0.7 MPa (p 0.64); NETL all_32 −8.1 MPa (p 0.13)", "Holm-significant": "0 / 3",
+         "note": "Equilibrium fractions alone do not move the ~240 MPa cross-paper error"},
+        {"study": "Track B · physical-scale DINOv2", "what was added": "frozen DINOv2-small on 224 px patches at a fixed 0.5 µm/px, 8 in-fold PCs per heat",
+         "best effect": "NETL all_32 63.84 → 61.02 MPa (p 0.062)", "Holm-significant": "0 / 2",
+         "note": "Contrast leak down to |ρ| 0.33 / 0.43 (image / heat) from v1's 0.58 / 0.64"},
+        {"study": "Track B · data audit", "what was added": "carbide-roundness check of a third-party UHCSDB mirror (24,522 particles, 374 images)",
+         "best effect": "mean ln(σy/σx) −0.058; a 1.078× vertical stretch restores +0.002", "Holm-significant": "n/a",
+         "note": "Non-square pixels → mirror refused; UHCSDB benchmark waits for the NIST originals"},
+    ]).set_index("study"))
+    with st.expander("Sources for this table"):
+        st.markdown(src("phys7", "phys7_netl", "conf_strict", "conf_broad", "calphad", "calphad_pp", "calphad_netl",
+                        "calphad_keys_pp", "calphad_keys_netl", "vision", "vision_all32", "vision_mae", "vision_rho",
+                        "audit_n", "audit_iso", "audit_frame"))
+
+    st.info(f"""
+**For research labs and collaborators**
+
+- **Open 3-table schema:** `specimens`, `mechanical_tests`, `micrographs`, keyed by `lab_id` / `heat_id` / `specimen_id`.
+  The validator checks units, ranges and calibration before anything is pooled, and splits stay grouped by heat or paper.
+- **Offline Docker QC:** predictions and micrograph QC run in a CPU container started with `--network none` and the data
+  mounted read-only. Nothing is uploaded, so NDA micrographs never leave the lab.
+- **How to contribute:** [CONTRIBUTING_DATA.md]({REPO_URL}/blob/main/CONTRIBUTING_DATA.md) · [GitHub repository]({REPO_URL})
+""")
+
+
 # ---------------------------------------------------------------- tabs
-tab_pred, tab_qc, tab_bench = st.tabs(["Yield strength predictor", "Micrograph QC", "Audit & benchmark"])
+tab_pred, tab_v2, tab_qc, tab_bench = st.tabs(["v1 NETL Predictor", "v2 Multi-Lab Research", "Micrograph QC", "Audit & benchmark"])
+
+with tab_v2:
+    render_v2()
 
 with tab_pred:
     grid = list(range(T_MIN, T_MAX + 1, T_STEP))
