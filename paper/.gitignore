@@ -1,0 +1,10 @@
+# LaTeX build products (only the source, bib, figure script and generated figures are tracked)
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf

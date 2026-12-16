@@ -1,0 +1,360 @@
+% Preprint source. Every number in the body is quoted from a committed file (reports/*.md, CLAUDE.md) and checked
+% by tests/test_paper_numbers.py; identifiers in \texttt{} and the preamble are not scanned.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\graphicspath{{figures/}}
+\newcommand{\Rsq}{$R^2$}
+\newcommand{\SHA}{SHA-256}
+\newcommand{\um}{\,\textmu m}
+\newcommand{\umpx}{\,\textmu m/px}
+\newcommand{\mmsq}{mm\textsuperscript{2}}
+
+\title{Leakage-controlled benchmarking of steel yield-strength prediction across papers and laboratories:\\
+processing text helps, equilibrium thermodynamics and frozen vision features do not}
+% TODO(author): fill in name, affiliation and e-mail.
+\author{[Your Name], [Affiliation]\\ \texttt{[e-mail]}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Machine-learning models of steel yield strength often report errors of a few tens of MPa, usually measured within
+one laboratory or with rows of the same paper on both sides of the train/test split. We build a benchmark that holds
+out whole sources: 1482 literature yield strengths from 313 papers, split by paper, and two microscopy laboratories,
+split by heat (DOE NETL 9\% Cr steels, 250 labelled rows with 837 images; EPFL laser-powder-bed 316L--Al, 4 alloys with
+8 specimen bags). With identical features, model and seeds, a random row split lowers the row-level MAE from 249.64
+to 149.23~MPa (broad cohort) and from 262.91 to 133.22~MPa (strict cohort). Under paper grouping, heat-treatment and
+thermomechanical-processing descriptors parsed from each paper's text lower the macro per-paper MAE from 272 to
+239.6~MPa (Holm-adjusted $p = 0.0028$ for the processing step), yet split-conformal 90\% intervals have a median width
+of 998~MPa. Three further feature blocks, each tested against shuffled or permuted controls, show no significant gain
+after Holm correction: CALPHAD equilibrium phase fractions (0/3), frozen DINOv2 embeddings of micrograph patches at a
+fixed physical pixel size (0/2), and gated attention pooling over those patches, whose held-out weights are uniform.
+A probe on the image embeddings identifies the laboratory with balanced accuracy 1.000. We release the pipeline,
+including a calibration audit that refuses a resampled public copy of a micrograph database.
+\end{abstract}
+
+% =====================================================================================================================
+\section{Introduction}
+
+Yield strength is the property most steel design rules start from, and it depends on composition, processing history
+and microstructure together. Data-driven models promise to rank candidate alloys before they are cast, and many
+report mean absolute errors of a few tens of MPa. % TODO(author): cite representative reported errors.
+
+Within one laboratory we reproduce that picture. On the DOE NETL 9\% Cr dataset~\citep{rozman2022netl}, a
+composition-and-temperature XGBoost model~\citep{chen2016xgboost} validated leave-one-heat-out reaches 62.1~MPa over
+all 32 heats and 35.7~MPa without three heats whose labels look like mixed test conditions. The same model family
+trained on 313 literature papers and applied to NETL without NETL data reaches 184-246~MPa
+(171-225~MPa on the 29 cleaner heats). Only 11 of those papers (47 rows) report steels in NETL's 7--13\% Cr range.
+
+Part of the gap between these numbers is how test data are held out. Rows from one paper share a testing machine, a
+specimen geometry, a yield-strength definition and usually a composition family. When such rows sit on both sides of
+a split, a model can score well by recognising the paper. Micrographs add a second route: magnification, detector and
+contrast differ between laboratories and can identify the source without describing the microstructure.
+
+We therefore hold out whole sources throughout: papers for the literature data, heats for NETL and EPFL. Every
+comparison uses the same folds and seeds, and each added feature block is compared with shuffled or permuted controls
+and corrected for multiple testing with Holm's procedure~\citep{holm1979simple}. Within this design we ask four
+questions:
+\begin{enumerate}
+  \item \textbf{Processing history.} Do heat-treatment and thermomechanical-processing descriptors, parsed from each
+        paper's own text, improve prediction on unseen papers?
+  \item \textbf{Equilibrium thermodynamics.} Do CALPHAD equilibrium phase fractions add information beyond
+        composition and processing?
+  \item \textbf{Physical-scale microscopy.} Do frozen foundation-model embeddings of micrographs, sampled at a fixed
+        physical pixel size, improve prediction on unseen heats, and does attention pooling help?
+  \item \textbf{Data quality across laboratories.} Can calibration, tensile-curve and image-geometry problems be
+        caught automatically before training?
+\end{enumerate}
+Our contributions are a source-grouped benchmark with a like-for-like measurement of how much a random row split
+overstates accuracy; evidence that processing text carries signal on unseen papers, reported with its conformal
+uncertainty; controlled negative results for CALPHAD features, physical-scale DINOv2 embeddings and gated attention
+pooling, with the power of each test stated; and a multi-laboratory ingest pipeline that rejects data it cannot
+calibrate or validate.
+
+% =====================================================================================================================
+\section{Multi-laboratory schema, calibration and automated data audits}
+\label{sec:data}
+
+\subsection{Sources}
+
+\textbf{Literature corpus.} \texttt{steel\_pp\_v1}~\citep{taniushkina2026steelpp,taniushkina2026steelppdata} reports
+yield strengths extracted from open-access papers with per-value provenance. We keep values measured in the source
+paper, parsed cleanly, on specimens tagged as base material. The strict cohort (690 rows, 161 papers) requires an
+explicit heat-treatment status and excludes printed means; the broad cohort (1482 rows, 313 papers) adds printed means,
+one row per material state, only for states without replicate rows. 11 rows with YS $\geq$ UTS are dropped as
+physically impossible and logged.
+
+\textbf{SteelBench.} SteelBench~\citep{volkov2026steelbench} rows enter training folds only. Its identifiers are
+grade-level rather than paper-level, so our disjointness check only confirms that its identifier strings differ from
+\texttt{steel\_pp\_v1} paper identifiers; it cannot rule out that both corpora draw on the same underlying papers.
+Adding SteelBench changed the macro per-paper MAE by +6.5~MPa ($p = 0.16$, strict) and -1.8~MPa ($p = 0.52$, broad),
+and it is not part of the final model.
+
+\textbf{DOE NETL.} 32 heats, 250 labelled rows and 837 images pair tensile tests with SEM backscatter micrographs.
+The images fall into two magnification groups that coincide with alloy family: 10 heats, 29 rows, 311 images at
+0.041\umpx{}, and 22 heats, 221 rows, 526 images at about 0.41\umpx. Three heats show signs of mixed test
+conditions but no verifiable error; they stay in the benchmark, and we report every NETL result with and without them.
+
+\textbf{EPFL.} The deposited data of Navarre et al.~\citep{navarre2025lpbf,navarre2024data} hold raw
+force--displacement curves and EBSD maps with secondary-electron images, but no yield-strength table and no specimen
+geometry. We take the round specimen (\O{} 2.5~mm, A0 = 4.909\,\mmsq, 10~mm gauge) from the paper and
+compute yield strength by the 0.2\% offset method. This reproduces the paper's relative effects (Al1.5 as-built
++552 vs paper +547~MPa over 316L; ageing at 450~\textdegree C +32.3\% vs +32\%), while absolute values are 6--9\% low,
+so we label them as computed with roughly $\pm$10\% uncertainty. Eight conditions from 4 alloys have matching tensile
+curves and electron images.
+
+\subsection{Shared three-table schema}
+Every laboratory delivers \texttt{specimens}, \texttt{mechanical\_tests} and \texttt{micrographs}, joined by
+\texttt{lab\_id}, \texttt{heat\_id} and \texttt{specimen\_id}. Composition is in wt\%; values below a detection limit
+are parsed as half the limit, and blanks stay missing so that tree models see missingness rather than a false zero. A
+validator checks keys, ranges and units and returns distinct exit codes for valid, invalid and missing tables.
+
+\subsection{Pixel-size calibration that fails loudly}
+Grain-scale features need physical units, so every image's \textmu m per pixel is measured, never assumed. The
+calibration module tries a user override, then FEI or Zeiss metadata, ImageJ metadata, plain TIFF resolution tags, and
+finally the scale bar printed in the image footer. A source that is present but unusable (missing pixel width,
+non-square pixels, an implausible value) stops calibration with an error instead of falling through to the next
+source. Plain TIFF tags are trusted only in centimetre units, because inch units usually carry print defaults:
+300 dpi = 84.7\umpx{} would look plausible. On NETL the module reproduces the original scale-bar measurement for
+837/837 images. Pixel size is used only to convert measurements and to resample patches; it is never a model input,
+because it identifies the magnification group and with it the alloy family.
+
+\subsection{Tensile-curve quality gate}
+Computed EPFL yield strengths pass a fixed gate: reject YS NaN/$\leq$ 0, elastic \Rsq{} < 0.98, YS $\geq$ UTS, or a
+fitted modulus outside 80-250 GPa. 11 tests pass; every condition keeps at least one curve.
+
+\subsection{Image-geometry audit}
+A Kaggle copy of the Ultrahigh Carbon Steel Micrograph Database~\citep{decost2017uhcsdb} matches the official image
+identifiers and labels, but its 961 frames are 645 $\times$ 481 pixels instead of the documented 645 $\times$ 484
+(645 $\times$ 446 after the 38 px data bar). Spheroidite carbides should be isotropic on average. Over 24522 particles
+in 374 spheroidite images, the mean $\ln(\sigma_y/\sigma_x)$ is $-0.058$, outside a tolerance of 0.02; a vertical
+stretch by 1.078 restores $+0.002$, and a squash by 0.928 gives $-0.112$, the expected positive control
+(Fig.~\ref{fig:uhcs}). Because the horizontal scale bar cannot calibrate non-square pixels, the copy is refused and
+the loader accepts only full-size original frames.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{fig3_uhcs_audit}
+  \caption{Carbide isotropy audit of a third-party copy of UHCSDB. Bars: mean log aspect ratio of spheroidite
+  carbides as distributed and after the two resampling controls. The shaded band is the isotropy tolerance.}
+  \label{fig:uhcs}
+\end{figure}
+
+\subsection{Offline quality control}
+Prediction and micrograph QC ship as a CPU-only container image that needs no network access, so laboratories with
+confidential data can run them with networking disabled and their data mounted read-only.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig4_multilab_pipeline}
+  \caption{Ingest and evaluation pipeline. Lab bundles are mapped to three tables, calibrated or rejected, cut into
+  patches at one physical pixel size and cached by a content hash (\SHA{}); every fitted step sees training groups
+  only. Diagnostics (lab probe, contrast correlation, shuffled controls) are never model inputs.}
+  \label{fig:pipeline}
+\end{figure}
+
+% =====================================================================================================================
+\section{Tabular and processing benchmark across 313 papers}
+\label{sec:tabular}
+
+\textbf{Protocol.} Ten-fold cross-validation is grouped by paper with GroupKFold(10, shuffle) over seeds
+[0, 1, 2, 3, 4], with fixed XGBoost hyper-parameters (no tuning). Every fold asserts that training and test papers are
+disjoint. We report row MAE (pooled over rows) and macro per-paper MAE (each paper weighted equally); the two are
+never mixed in one comparison.
+
+\textbf{Feature ladder.} On the broad cohort, macro per-paper MAE falls from predict-mean 343 -> composition + T 272
+-> + physics 266 -> + heat treatment 252, and the thermomechanical-processing (TMP) descriptors take it from 251.6 ->
+239.6 MPa (Table~\ref{tab:ladder}, Fig.~\ref{fig:ladder}). Heat-treatment features improve on composition only by
+-20.3 MPa (Wilcoxon p = 0.0005). TMP improves on heat treatment in 186/313 papers (Holm-adjusted $p$ 0.0028); on the
+strict cohort the macro MAE moves 267.3 -> 250.0 MPa (p = 0.0045).
+
+\begin{table}[t]
+  \centering
+  \caption{Broad cohort (1482 rows, 313 papers), paper-grouped 10-fold CV, 5 seeds. The random row split uses the
+  same features as ``+ heat treatment'' and is shown only as a contrast.}
+  \label{tab:ladder}
+  \begin{tabular}{lrrr}
+    \toprule
+    Model & Row MAE (MPa) & \Rsq{} & Macro per-paper MAE (MPa) \\
+    \midrule
+    Predict mean            & 342.55 & -0.01 & 342.98 \\
+    Composition + T         & 269.45 & 0.26  & 272.00 \\
+    + physics descriptors   & 267.75 & 0.27  & 265.57 \\
+    + heat treatment        & 249.64 & 0.39  & 251.65 \\
+    + TMP                   & 236.91 & 0.44  & 239.61 \\
+    \midrule
+    Random row split (leaky) & 149.23 & 0.73 & 178.91 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig1_leakage_ladder}
+  \caption{Macro per-paper MAE on the broad cohort as feature blocks are added, and the same ``+ heat treatment''
+  model scored with a random row split (hatched).}
+  \label{fig:ladder}
+\end{figure}
+
+\textbf{Random row split.} With the ``+ heat treatment'' features, the random row split gives a row MAE of 149.23 instead
+of 249.64~MPa on the broad cohort, and 133.22 instead of 262.91~MPa on the strict cohort: differences of 100.41 and
+129.69~MPa. It places 93-96\% of test rows in papers already seen in training. At the paper level the same split gives
+178.91 instead of 251.65~MPa. The gap is smaller per paper than per row, which suggests that papers with many rows
+benefit most from being split.
+
+\textbf{Steel families and conformal intervals.} A composition-only rule assigns five families: carbon and low-alloy
+(171 papers), Mn--Si advanced high-strength (86 papers), austenitic stainless (34 papers), ferritic-martensitic Cr
+(19 papers) and tool/maraging (6 papers). Family specialists do not beat the global model (ALL\_ELIGIBLE -5.1 MPa
+macro vs global, p = 0.058). Split-conformal 90\% intervals~\citep{vovk2005algorithmic} calibrated at paper level
+reach nominal coverage but stay wide: median width 998 (Milestone 1) -> 963 (global, +TMP) -> 993 MPa (Mondrian),
+coverage 0.892 / 0.893 / 0.891. Per-family (Mondrian) widths range from 966 to 1140~MPa, and the tool/maraging family
+is covered only 0.57 of the time. The width is within-family spread, not a mix of families.
+
+\textbf{A pre-registered physics test.} Seven hand-written physical descriptors were tested in 8 settings with Holm correction: 0 significant after correction. The largest effect,
+NETL all\_32 -12.3 MPa macro (p 0.007, Holm 0.055), does not survive.
+
+\textbf{Transfer to NETL.} Trained on literature data only, the model scores 184-246 MPa on NETL's 32 heats, versus
+62.1 MPa for a NETL-only leave-one-heat-out model. Joint training with the 11 Cr papers ties the NETL-only model
+rather than improving it (35.1 vs 35.7~MPa on 29 heats, p = 0.966).
+
+% =====================================================================================================================
+\section{Equilibrium thermodynamics limit (CALPHAD)}
+\label{sec:calphad}
+
+We compute equilibrium phase fractions with pycalphad~\citep{otis2017pycalphad} and the MatCalc mc\_fe v2.059
+database~\citep{matcalc_mcfe} at an austenitising temperature and a tempering, ageing or test temperature. Carbon and
+nitrogen are always kept when reported, other elements above 0.02 wt\%, with at most 10 alloying elements; fractions
+are grouped into 10 bucketed phase-fraction features (bcc, fcc, carbide, Laves and other precipitates at each
+temperature). Results are cached by composition and temperatures: 678 unique keys for the literature cohort and 133 for
+NETL, 811 in total. 94.26\% of literature rows and 98.80\% of NETL rows have converged equilibria.
+
+\begin{table}[t]
+  \centering
+  \caption{CALPHAD ablation: macro MAE (per paper or per heat, MPa) without and with the CALPHAD block. Holm
+  correction over the three pre-specified tests.}
+  \label{tab:calphad}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Setting & Base & + CALPHAD & $\Delta$ & Wilcoxon $p$ & Holm $p$ \\
+    \midrule
+    Literature, broad (313 papers) & 242.1651 & 241.4484 & -0.7166 & 0.6422 & 0.7617 \\
+    NETL, all 32 heats              & 56.3399  & 48.2732  & -8.0667 & 0.1288 & 0.3863 \\
+    NETL, clean 29 heats            & 36.8339  & 32.8037  & -4.0302 & 0.3808 & 0.7617 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Result: 0/3 pre-specified tests significant after Holm} (Table~\ref{tab:calphad}, Fig.~\ref{fig:ablation}).
+On the literature cohort the CALPHAD block changes the macro MAE by -0.7 MPa (159 papers better / 154 worse). On NETL
+the point estimates are larger but not significant, and the permuted-feature control is weak: with 5 permutations its
+p-value cannot fall below 0.167. NETL also has no heat-treatment text, so its upper temperature is always 1050 C and
+the lower one is the test temperature for 62\% of rows; its CALPHAD block is therefore a fixed nonlinear function of
+composition and test temperature, both of which the model already sees.
+
+\textbf{Interpretation.} Equilibrium fractions describe the phases a composition is driven towards at a given
+temperature, not the microstructure a process produced. Grain size, dislocation density, retained cold work and
+cooling-rate-dependent phases such as martensite are what set yield strength, and an equilibrium calculation does not
+contain them. Our results are consistent with this explanation; they do not test it directly.
+
+% =====================================================================================================================
+\section{Physical-scale vision and two-laboratory attention MIL}
+\label{sec:vision}
+
+\textbf{Physical-scale patches.} We embed micrographs with frozen DINOv2-small~\citep{oquab2024dinov2} class tokens
+on patches 224 px at a fixed physical pixel size of 0.5\umpx{}, cut on a centred grid. An image is resampled to
+that scale only if the required upscale is at most 1.5x; otherwise it is refused. This rule keeps all 526 low-
+magnification NETL images (2104 patches) and refuses all 311 high-magnification images, instead of resampling them
+about ten-fold. Embeddings are cached by a hash of the decoded pixels (\SHA{}), not by file names; standardisation
+and an 8-component PCA are fitted on training heats only.
+
+\textbf{DINOv2 on NETL: 0/2 primary tests significant after Holm} (Table~\ref{tab:vision}). On all 32 heats the
+image block changes the macro per-heat MAE by -3.5 MPa (20 heats better / 12 worse, 22/32 heats have patches),
+Wilcoxon p 0.062. On the 22 low-magnification heats the gain is -6.5 MPa, but there the shuffled-embedding control
+also improves by -2.9 MPa. The correlation between embedding components and raw image brightness or contrast falls to
+0.33 (image) / 0.43 (heat), from 0.58 / 0.64 for the earlier MicroNet pipeline, but does not vanish.
+
+\begin{table}[t]
+  \centering
+  \caption{Image blocks on NETL, leave-one-heat-out, macro per-heat MAE (MPa). Top: frozen DINOv2 mean pool vs the
+  composition + temperature base; Holm over the two primary settings. Bottom: gated attention vs mean pooling on the
+  low-magnification heats; Holm over two. Control = shuffled embeddings (top) or shuffled bags (bottom), mean change.}
+  \label{tab:vision}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Setting & Base & + image & $\Delta$ & Wilcoxon $p$ & Control $\Delta$ & Holm $p$ \\
+    \midrule
+    all 32 heats   & 56.339896 & 52.836421 & -3.503474 & 0.062217 & 1.126345 & 0.124434 \\
+    clean 29 heats & 36.833928 & 35.180433 & -1.653495 & 0.190127 & 1.894232 & 0.190127 \\
+    \midrule
+     & Mean pool & Attention & & & & \\
+    low-mag 22 heats & 64.369 & 63.667 & -0.701 & 0.166 & 5.624 & 0.332 \\
+    low-mag 19 heats & 33.264 & 33.009 & -0.255 & 0.541 & 3.802 & 0.541 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Gated attention MIL.} We fit gated attention multiple-instance learning~\citep{ilse2018attention} over the
+same patch embeddings in every training fold and pass the attention-pooled and mean-pooled vectors through the same
+in-fold PCA and XGBoost. Attention does not beat mean pooling (Table~\ref{tab:vision}). On held-out bags the attention
+weights are uniform: normalised entropy $\geq$ 0.999 for every bag, so the attention-pooled vector is the mean pool
+plus noise. % TODO(author): re-check these MIL numbers after the open code-audit fix to the MIL inner training split.
+
+\textbf{Two laboratories.} Adding the EPFL specimens (26 heats in total) gives a macro MAE of 87.160 with attention,
+88.127 with mean pooling and 91.993 for the tabular base. The pooled number hides opposite effects: on NETL heats the
+images help (68.607 -> 58.166), on EPFL heats they hurt (220.612 -> 246.626). A logistic probe on the mean-pooled
+embedding components separates the two laboratories with balanced accuracy 1.000. In this data laboratory, detector
+(backscatter vs secondary electrons) and alloy family coincide, so the probe cannot say which of them it detects.
+Resolution is a second bottleneck: 0.50\umpx{} is the only scale both laboratories share, because NETL needs
+1.64x upsampling at 0.25\umpx{}, and at 0.50\umpx{} three EPFL specimens yield a single patch (43 patches in total).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig2_ablation_controls}
+  \caption{Change in macro MAE from each feature block (filled) and from its shuffled or permuted control (open), with
+  the Holm-adjusted $p$-value of the primary test. Negative values are improvements.}
+  \label{fig:ablation}
+\end{figure}
+
+% =====================================================================================================================
+\section{Discussion, limitations and roadmap}
+\label{sec:discussion}
+
+\textbf{What the numbers say.} Within one laboratory, composition and temperature reach 35.7~MPa on NETL's cleaner
+heats. Across papers, the best model is at 239.6~MPa, and its 90\% intervals have a median width of 998~MPa. Most of that gap is not a
+missing feature that equilibrium thermodynamics or a frozen vision model can supply: both were tested against
+controls and neither survives correction. The processing text, which describes what was done to the steel, is the one
+block that helps on unseen papers.
+
+\textbf{Limitations.} The literature values are extracted by regular expressions and keep the extraction's errors;
+yield-strength definitions differ between papers. NETL and EPFL together provide 26 heats, which bounds the power of
+every image test, and the shuffled-control $p$-values cannot fall below 0.167 with 5 permutations. EPFL yield strengths
+are computed from raw curves with nominal geometry. The laboratory, detector and alloy family are confounded in the
+image data. CALPHAD gives equilibrium fractions, not measured phases.
+
+\textbf{Roadmap.} Closing the gap between the within-laboratory level and the cross-paper level needs data more than
+models: raw tensile curves with specimen geometry, so that yield strength is defined once; micrographs shared with
+calibration metadata at more than one magnification; and several laboratories imaging the same alloy family, so that
+the laboratory is no longer a proxy for composition. Domain-invariant encoders and conformal intervals can then guide
+which measurements to request next.
+
+\textbf{Reproducibility.} Code, the generated reports, the figure script for this paper and an automated test suite
+are available at \url{https://github.com/wutdrago/steel-yield-ai} (archived at
+\href{https://doi.org/10.5281/zenodo.25216180}{doi:10.5281/zenodo.25216180}); an interactive dashboard runs at
+\url{https://steel-yield-ai.streamlit.app/}. Third-party data are not redistributed; scripts download or stage them
+from the cited sources.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
