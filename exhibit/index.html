@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Forge in glass</title>
+<meta name="description" content="Slide a temperature and watch a computer model's estimate of a steel's strength change, with an honest picture of how wrong it can be.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band wall">
+  <div class="head">
+    <h1>How strong is steel when it gets hot?</h1>
+    <p>Forge in glass: an exhibit about one computer model and what it can honestly tell you. <strong>Not for design or safety decisions.</strong></p>
+  </div>
+
+  <div class="show">
+    <figure class="case">
+      <div class="scene"><span class="notdata">Drawing, not data</span>
+      <svg id="scene" viewBox="0 0 420 560" role="img" aria-labelledby="sceneText">
+        <defs>
+          <linearGradient id="steel" x1="0" x2="1"><stop offset="0" stop-color="#d5dde0"/><stop offset=".35" stop-color="#9aa6ab"/><stop offset="1" stop-color="#4d595f"/></linearGradient>
+          <linearGradient id="grip" x1="0" x2="1"><stop offset="0" stop-color="#5d6b70"/><stop offset="1" stop-color="#2a3539"/></linearGradient>
+          <linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#b3260e"/><stop offset=".5" stop-color="#9c1c0a"/><stop offset="1" stop-color="#6d1006"/></linearGradient>
+          <radialGradient id="halo"><stop offset="0" stop-color="#a3200c" stop-opacity=".5"/><stop offset="1" stop-color="#a3200c" stop-opacity="0"/></radialGradient>
+          <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <clipPath id="half"><rect x="0" y="-4" width="60" height="60"/></clipPath>
+          <g id="car">
+            <path d="M3 34V24q0-5 6-6l15-2L37 5q3-3 8-3h27q5 0 9 3l13 11 16 3q7 2 7 8v7z"/>
+            <path class="glass" d="M31 16 41 8q2-2 5-2h11v10zM61 6h11q3 0 5 2l9 8H61z"/>
+            <circle class="tyre" cx="28" cy="35" r="9"/><circle class="tyre" cx="92" cy="35" r="9"/>
+            <circle class="hub" cx="28" cy="35" r="4"/><circle class="hub" cx="92" cy="35" r="4"/>
+          </g>
+        </defs>
+        <ellipse id="haloShape" cx="210" cy="170" rx="150" ry="170" fill="url(#halo)"/>
+        <path d="M-600 0H1020V22H-600z" fill="#26343a"/>
+        <path d="M172 22h76v42q0 8-8 8h-60q-8 0-8-8z" fill="url(#grip)"/>
+        <path id="bar" d="M186 72h48v22q0 12-10 20v112q10 8 10 20v22h-48v-22q0-12 10-20V114q-10-8-10-20z" fill="url(#steel)"/>
+        <path id="glow" d="M186 72h48v22q0 12-10 20v112q10 8 10 20v22h-48v-22q0-12 10-20V114q-10-8-10-20z" fill="url(#hot)"/>
+        <path d="M180 268h60q8 0 8 8v34h-76v-34q0-8 8-8z" fill="url(#grip)"/>
+        <path d="M60 310h300v12H60z" fill="#4c5b61"/><path d="M60 319h300v3H60z" fill="#2a3539"/>
+        <path d="M68 322V516M352 322V516" stroke="#6d7d83" stroke-width="3"/>
+        <g id="cars"></g>
+        <path d="M46 516h328v12H46z" fill="#4c5b61"/><path d="M46 524h328v4H46z" fill="#2a3539"/>
+        <path d="M-600 0H250L70 560H-600z" fill="url(#sheen)"/>
+      </svg></div>
+      <figcaption>
+        <strong id="sceneText"></strong>
+        <span id="glowText"></span>
+        <small><strong>The picture is made up, not data:</strong> the bar, cars and glow colour are drawings, not to scale. The number of cars is calculated from the model’s estimate, for a bar 1 cm × 1 cm and 1,600 kg per car. Faint cars show the model’s room-temperature answer.</small>
+      </figcaption>
+    </figure>
+
+    <section class="panel" aria-label="Predicted strength">
+      <div class="reading">
+        <p id="where"></p>
+        <p id="answer"><span id="mpa"></span></p>
+        <p class="kind"><a href="#where-from"><span class="tag estimate">Estimate</span></a> for CPJ-7G, a real steel</p>
+        <p class="labline"><a href="#where-from" id="labTag"><span class="tag measured">Measured</span></a> <span id="lab"></span></p>
+        <p id="miss"></p>
+      </div>
+      <p class="cap">Strength in MPa at each steel temperature. <strong>Line:</strong> the model’s estimate. <strong class="key">◆ Diamonds:</strong> what the lab measured on this steel. Shading: the average miss, not a guarantee. Small dots: temperatures the model learned from.</p>
+      <div id="chart"></div>
+      <div class="slide">
+        <input type="range" id="temp" step="1" value="350" aria-label="Steel temperature during the test, in degrees Celsius">
+      </div>
+      <p class="hint">Drag to change <strong>how hot the steel is while it is being pulled</strong>. This is not a furnace setting.</p>
+      <div id="stops" class="stops" aria-label="Jump to a temperature"></div>
+      <p id="stepText" class="step"></p>
+    </section>
+  </div>
+</header>
+
+<main>
+  <section class="band label">
+    <div class="two">
+      <div>
+        <h2>What “strength” means here</h2>
+        <p>Pull gently on a paper clip and it springs back. Pull harder and it stays bent. <strong>Yield strength</strong> is that turning point: the pull at which steel stops springing back and stays stretched. It is not the point where it snaps.</p>
+        <p>It is measured in megapascals (MPa). One MPa is like hanging about 10 kg from a bar 1 cm × 1 cm.</p>
+      </div>
+      <div>
+        <h2>The cars, checked</h2>
+        <p id="sum" class="sum"></p>
+        <p>This describes a <strong>short pull test</strong>. Hot steel holding a steady load for years slowly stretches at much lower loads. Engineers call that creep, and this model knows nothing about it. For a related steel, P92, <a href="https://www.osti.gov/biblio/599686">one study</a> estimated that at 600 °C a steady 115 MPa would break it in about 100,000 hours, or 11 years.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band wall2">
+    <h2>How wrong can it be? Usually a little, sometimes a lot</h2>
+    <p class="lead">Each dot is one real lab test on a steel the model was not shown beforehand. Dots further down are bigger misses.</p>
+    <div id="dots"></div>
+    <p class="lead" id="dotText"></p>
+  </section>
+
+  <section class="band label">
+    <div class="two">
+      <div>
+        <h2>Why the line has steps</h2>
+        <p>The model is a stack of 500 small decision trees. Each asks yes-or-no questions such as “is it hotter than this?”, so its answer jumps instead of sliding.</p>
+        <p>The jumps fall at the temperatures in the tests it learned from. In between, the model repeats its last answer. The clearest case is <strong>601 to 649 °C</strong>: it had no tests there, so it keeps giving its 600 °C answer, then drops at 650 °C. The lab measured this steel falling from 466 to 378 MPa between those two temperatures, so the model is probably <strong>too optimistic</strong> just below 650 °C.</p>
+        <p>The tiny rise at 100 °C is far smaller than the average miss. Don’t read meaning into it.</p>
+      </div>
+      <div>
+        <h2>What the model is told</h2>
+        <ul class="yes"><li>The steel’s recipe: 21 ingredients, by weight</li><li>One temperature: how hot the steel is during the pull test</li></ul>
+        <h3>What it is never told</h3>
+        <ul class="no"><li>How the steel was made, forged or heat-treated</li><li>What its grains look like under a microscope</li><li>How long it will carry a load</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="band grains" id="grains" aria-labelledby="grainTitle">
+    <p class="part">A separate exhibit. Nothing here is connected to the strength estimate above.</p>
+    <h2 id="grainTitle">Inside the metal: how grains grow</h2>
+    <p class="lead"><span class="tag made">Illustration, not part of the prediction</span></p>
+    <div class="show">
+      <div class="scene"><span class="notdata">Simulation, not data</span>
+        <canvas id="grainCanvas" role="img" aria-label="Simulated grains. As the simulation runs, most grains that began small disappear and the rest grow."></canvas></div>
+      <div>
+        <p>Most metal is packed with tiny crystals called <strong>grains</strong>. The dark lines are the borders between them.</p>
+        <p class="legend"><span><i class="sand"></i>Began in the smaller half</span> <span><i class="teal"></i>Began in the larger half</span></p>
+        <p>Press the button and watch the sand-coloured grains.</p>
+        <div class="stops"><button id="gGo">Let the grains grow</button><button id="gNew">New random grains</button></div>
+        <p id="gSay" class="step" role="status"></p>
+        <dl class="counts">
+          <div><dt>Average grain width, compared with the start</dt><dd id="gWidth"></dd></div>
+          <div><dt>Small starters left</dt><dd id="gSmall"></dd></div>
+          <div><dt>Large starters left</dt><dd id="gBig"></dd></div>
+        </dl>
+        <svg id="gChart" viewBox="0 0 300 130" role="img" aria-label="Line of average grain width over simulation time. It rises throughout.">
+          <path d="M34 104H290M34 76H290M34 48H290M34 20H290"/><text x="28" y="108">1×</text><text x="28" y="80">2×</text><text x="28" y="52">3×</text><text x="28" y="24">4×</text>
+          <path id="gLine"/><circle id="gDot" r="4.5"/><text x="290" y="124">simulation time, not hours →</text></svg>
+      </div>
+    </div>
+    <div class="two">
+      <div><h3>Why do small grains vanish?</h3>
+        <p>Borders cost energy, so hot metal slowly gets rid of them. Small grains have tightly curved borders that pull inward, so they shrink and their bigger neighbours take the space. In a real metal this needs strong heat, enough for atoms to move across the borders.</p>
+        <p>It matters because metal with smaller grains is usually <a href="https://en.wikipedia.org/wiki/Grain_boundary_strengthening">stronger</a>. But the strength model above has never been told about grains.</p></div>
+      <div><h3>What this picture leaves out</h3>
+        <ul class="no"><li>The steels in this research are <strong>martensitic</strong>: their grains are filled with fine, needle-like structures. These foam-like grains are a simplification.</li><li>Real steels like these contain tiny particles that hold borders in place. There are none here.</li><li>There is no temperature, no real time and no real size. Each run starts from random grains.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="band wall leak" id="leak" aria-labelledby="leakTitle">
+    <h2 id="leakTitle">Spot the leak: can photos make the model better?</h2>
+    <p class="lead">This project had microscope photos of real steels, so it tried an idea. Measure the grains in each photo, give the model those numbers too, and see if it misses by less.</p>
+    <p class="lead">These are <strong>real results</strong> from 22 real steels, not the simulation above. You be the judge.</p>
+    <div class="two">
+      <div>
+        <p id="blockText" class="blockText"></p>
+        <div id="blocks" aria-hidden="true"></div>
+        <button class="switch" id="photoSwitch" role="switch" aria-checked="false"><b></b>Add the photo measurements</button>
+        <div id="steelRow" hidden><button class="switch" id="steelSwitch" role="switch" aria-checked="false"><b></b>Leave out the 3 doubtful steels</button></div>
+      </div>
+      <div>
+        <p class="barTitle">How far the model misses, on average <span class="tag measured">Measured</span></p>
+        <div class="bar"><span>Recipe and temperature</span><b id="numOff"></b><i><u id="barOff"></u></i></div>
+        <div class="bar on"><span>The same, plus photos</span><b id="numOn"></b><i><u id="barOn"></u></i></div>
+        <p id="leakSay" class="sum" role="status"></p>
+      </div>
+    </div>
+    <div id="ask" class="stage" hidden>
+      <h3>Would you say photos help the model?</h3>
+      <div class="stops"><button value="yes">Yes, the error dropped</button><button value="no">Not so fast</button></div>
+    </div>
+    <div id="clue" class="stage" tabindex="-1" hidden>
+      <h3 id="verdict"></h3>
+      <p>Three of the 22 steels have doubtful lab records. In the table they come out much <em>stronger</em> hot than at room temperature. No other steel does that. Nobody could prove a mistake, but nobody could rule one out.</p>
+      <p><strong>A new switch has appeared above, under the blocks: leave those three out. Then try the photos on and off.</strong> Each time, the model was trained and tested again from scratch.</p>
+    </div>
+    <div id="truth" class="stage" hidden>
+      <h3>So what were the photos really doing?</h3>
+      <div class="two">
+        <div>
+          <p><span class="tag measured">Measured</span> The gain appears only when the three doubtful steels are in the mix. Without them, photos change nothing.</p>
+          <p><span class="tag estimate">Estimate</span> The best explanation is a <strong>name tag</strong>. Every test on one steel shares the same photo numbers, so those numbers can tell the model <em>which</em> steel it is looking at. That would let it set the three odd steels apart, so they spoiled its other answers less. It doesn’t mean the photos showed how strong a steel is.</p>
+          <p>A clue that sneaks in like this is often called a <strong>leak</strong>. Here it is the likeliest story, not a proven one.</p>
+        </div>
+        <div id="quiz">
+          <p><strong>Your turn.</strong> A friend says: “Photos cut the error from 71 to 63, so photos help.” What do you tell them?</p>
+          <button value="little">“They do help, but only a little.”</button>
+          <button value="right">“Only while three doubtful steels were in the mix. Take those out and photos add nothing.”</button>
+          <button value="never">“Photos can never help predict strength.”</button>
+          <p id="reply" role="status" hidden></p>
+        </div>
+      </div>
+    </div>
+    <details><summary>The exact numbers</summary>
+      <div class="scroll"><table id="leakTable"></table></div>
+      <p id="leakBetter"></p>
+      <p>Every steel was predicted by a model that had never seen it. This is a sister of the model at the top of the page, trained only on the 22 steels photographed at the same zoom, so its error differs from the 60 MPa quoted there.</p></details>
+    <p><button id="leakReset" class="again">Start this part again</button></p>
+  </section>
+
+  <section class="band label rule">
+    <h2 id="where-from">Where every number and effect comes from</h2>
+    <p>The steel, its recipe and every strength marked “measured” are real. Estimates are calculated, mostly by a model trained on real lab tests. Only the drawings and the grain simulation are made up.</p>
+    <p class="keys"><span class="tag measured">Measured</span> real data on the thing itself <span class="tag adapted">Adapted</span> real data from something similar <span class="tag estimate">Estimate</span> a calculation or a judgement, not a measurement <span class="tag made">Made up</span> drawn or simulated for this page, not data</p>
+    <div id="sources"></div>
+    <details open><summary>Why this steel, and the lab’s results</summary>
+      <p>CPJ-7G is a real steel with about 10% chromium, and the model never learned from it. We didn’t choose it for looking good. Of the steels the model had never seen, with recipes inside the range it learned from and lab tests from room temperature to 650 °C, its miss is the closest to the model’s overall average.</p>
+      <p>One thing helps the model: it did learn from two close relatives, CPJ-7 and CPJ-7J. A truly unfamiliar steel could go worse.</p>
+      <div class="scroll"><table id="labTable"></table></div></details>
+    <details><summary>The recipe of this steel</summary>
+      <p>Percent by weight, as the lab reported it. The model ignores the 0.1% rhenium, because it was never taught about that ingredient. The lab gave no figure for titanium or hafnium, so the model treats them as unknown.</p>
+      <p id="recipe"></p></details>
+    <details><summary>Every step as a table</summary><div class="scroll"><table id="steps"></table></div></details>
+  </section>
+</main>
+<footer class="band wall">
+  <p><strong>An exhibit, not an engineering tool.</strong> Don’t use it to design, choose or judge the safety of anything.</p>
+  <p>Research and model: <a href="https://github.com/wutdrago/steel-yield-ai">steel-yield-ai</a> (MIT). Lab data: Rozman et al., <a href="https://doi.org/10.1016/j.dib.2022.108714">Data in Brief 45, 108714 (2022)</a>. Full credits: <a href="CREDITS.md">CREDITS.md</a>.</p>
+</footer>
+<script type="module" src="exhibit.js"></script>
+<script type="module" src="grains.js"></script>
+<script type="module" src="leak.js"></script>
+</body>
+</html>
