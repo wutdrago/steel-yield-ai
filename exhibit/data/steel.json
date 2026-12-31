@@ -1,0 +1,40 @@
+{
+ "made_by": "exhibit/export.py, copied from the NETL lab table",
+ "source_file": "tensile-properties-from-jeffs-ml-sheet-20220208.csv",
+ "source_sha256": "4cc5392e59994e723f27a358d45db0e38a37fe89852b9a47acba1b8a7136bbb1",
+ "name": "CPJ-7G",
+ "lab_tests": [
+  [
+   23.9,
+   827.0
+  ],
+  [
+   200.0,
+   768.0
+  ],
+  [
+   350.0,
+   720.0
+  ],
+  [
+   400.0,
+   703.0
+  ],
+  [
+   500.0,
+   614.0
+  ],
+  [
+   550.0,
+   546.0
+  ],
+  [
+   600.0,
+   466.0
+  ],
+  [
+   650.0,
+   378.0
+  ]
+ ]
+}

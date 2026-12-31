@@ -1,0 +1,34 @@
+{
+ "made_by": "exhibit/export.py, copied from reports/master_comparison.csv",
+ "sha256": "110a763500191d77fc3d817660ef28ea323cdf01f9b73240730c478cc39d4708",
+ "results": [
+  {
+   "photos": false,
+   "steels": 22,
+   "tests": 221,
+   "error_MPa": 70.81321206140302,
+   "steels_helped": null
+  },
+  {
+   "photos": true,
+   "steels": 22,
+   "tests": 221,
+   "error_MPa": 62.559687270082506,
+   "steels_helped": 14
+  },
+  {
+   "photos": false,
+   "steels": 19,
+   "tests": 185,
+   "error_MPa": 31.642416828877213,
+   "steels_helped": null
+  },
+  {
+   "photos": true,
+   "steels": 19,
+   "tests": 185,
+   "error_MPa": 31.714362516660948,
+   "steels_helped": 11
+  }
+ ]
+}

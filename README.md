@@ -263,4 +263,4 @@ The experimental design, the domain and leakage audits, and the verification of 
 
 ## License
 
-Code: [MIT](LICENSE). The NETL dataset and the NASA model weights are not redistributed and keep their own terms.
+Code: [MIT](LICENSE). The NETL dataset is not redistributed, except one steel's recipe and 8 strength results in [`exhibit/`](exhibit/CREDITS.md). It and the NASA model weights keep their own terms.
