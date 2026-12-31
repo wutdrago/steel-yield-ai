@@ -32,3 +32,9 @@ Add `--heldout <file>` to refresh the 250 dots too. The file is `models/oof_pred
 | `leak.js` | "Spot the leak". Shows four real results from `reports/master_comparison.csv` |
 | `tests/` | Compares the page on screen with a fresh `predict.py` run, checks the grains behave, and walks through the puzzle |
 | `CREDITS.md` | Every source and its licence |
+
+## License
+
+Code, page text and drawings: [MIT](LICENSE), like the rest of the project.
+
+The MIT license does not cover the NETL lab data shown here: CPJ-7G's recipe and 8 yield strengths, in `data/recipe.json` and `data/steel.json` and repeated in `data/predictions.json` and on the page. That data belongs to its source and has no stated license. See [CREDITS.md](CREDITS.md).
